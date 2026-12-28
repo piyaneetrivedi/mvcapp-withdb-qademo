@@ -1,0 +1,523 @@
+# M-UPGRADE: mvcapp-db1
+
+## Job
+- Application: mvcapp-db1
+- Component: mvcapp-db1
+- Stack: ASP.NET MVC
+- Build tool: MSBuild (dotnet build after the upgrade)
+- Current version: ASP.NET MVC 5 on .NET Framework 4.5
+- Target version: ASP.NET Core MVC on .NET 10.0
+
+## Analysis summary
+- totalIssues: 112
+- criticalIssues: 15
+- highIssues: 58
+- mediumIssues: 30
+- lowIssues: 9
+- estimatedEffort: 120-180 hours
+- migrationComplexity: Complex
+- deprecatedApisFound: 112
+- breakingChanges: 103
+- compatibilityScore: 12
+- Project: {"projectType": "dotnet,mvc", "currentFramework": "ASP.NET MVC 5.0 on .NET Framework 4.5 (EF 6.1.3, OWIN, SignalR 2)", "targetFramework": "ASP.NET Core MVC on .NET 10 (net10.0)", "packagesAnalyzed": 26, "controllersFound": 12, "viewsFound": 80}
+
+## Analysis issues
+
+- **issue-1** [critical/mvc-migration] Old-style web application project targeting .NET Framework 4.5 (TSMS_Atp_2_Final_Project/TSMS_Atp_2_Final_Project.csproj:0)
+  - Description: The project is a non-SDK csproj (ProjectTypeGuids web application, TargetFrameworkVersion v4.5, OutputType Library, HintPath references to packages/) that dotnet build on net10.0 cannot load as a web project.
+  - Remediation: Replace the csproj with an SDK-style Microsoft.NET.Sdk.Web project with TargetFramework net10.0 and remove ProjectTypeGuids, HintPath references and the IIS Express properties and add PackageReference items for EntityFramework 6.5.x and System.Data.SqlClient and add Content/, Scripts/ and fonts/ under wwwroot (keeping the folder name Content so stored pic_path values such as ~/Content/img/tsms/vendor/x.jpg still resolve) and keep the single project in TSMS_Atp_2_Final_Project.sln. The tsms database needs no change.
+- **issue-2** [high/package-compatibility] Antlr 3.4.1.9004 has no .NET 10 build (TSMS_Atp_2_Final_Project/packages.config:3)
+  - Description: Antlr 3.4.1.9004 (net40 only, pulled in by Web.Optimization) does not restore for net10.0 without the unsafe NU1701 fallback.
+  - Remediation: Remove the Antlr package and the Antlr3.Runtime HintPath reference from the project and do not add a replacement because nothing in the code uses it directly.
+- **issue-3** [high/package-compatibility] EntityFramework 6.1.3 must move to 6.5.x (TSMS_Atp_2_Final_Project/packages.config:8)
+  - Description: EntityFramework 6.1.3 is a net45-only build and does not run on .NET 10; only 6.3 and later (use 6.5.x) have a .NET Standard 2.1 build.
+  - Remediation: Add PackageReference EntityFramework 6.5.1 (or the latest 6.5.x) in the SDK-style project and add PackageReference System.Data.SqlClient and keep the DbContext, DbSet models and the DBSeeder initializer as they are (no port to EF Core). The tsms database needs no change.
+- **issue-4** [critical/package-compatibility] Microsoft.AspNet.Mvc 5.0.0 is replaced by ASP.NET Core MVC (TSMS_Atp_2_Final_Project/packages.config:11)
+  - Description: Microsoft.AspNet.Mvc 5.0.0 (System.Web.Mvc) has no .NET 10 build and cannot be restored for net10.0.
+  - Remediation: Remove the package and its System.Web.Mvc HintPath and use the Microsoft.AspNetCore.App framework reference of the Microsoft.NET.Sdk.Web project and change every using System.Web.Mvc to Microsoft.AspNetCore.Mvc.
+- **issue-5** [critical/package-compatibility] Microsoft.AspNet.Razor 3.0.0 has no .NET 10 build (TSMS_Atp_2_Final_Project/packages.config:12)
+  - Description: Microsoft.AspNet.Razor 3.0.0 (System.Web.Razor) is .NET Framework only and the Razor engine is built into ASP.NET Core.
+  - Remediation: Remove the package and its HintPath and rely on the Razor compiler of the Web SDK.
+- **issue-6** [critical/package-compatibility] Microsoft.AspNet.WebPages 3.0.0 has no .NET 10 build (TSMS_Atp_2_Final_Project/packages.config:18)
+  - Description: Microsoft.AspNet.WebPages 3.0.0 (System.Web.WebPages, System.Web.Helpers) is .NET Framework only.
+  - Remediation: Remove the package and the four System.Web.Webpages/System.Web.Helpers HintPaths and remove the webpages:* appSettings.
+- **issue-7** [critical/package-compatibility] Microsoft.Web.Infrastructure 1.0.0.0 has no .NET 10 build (TSMS_Atp_2_Final_Project/packages.config:22)
+  - Description: Microsoft.Web.Infrastructure is a System.Web helper assembly with no .NET 10 build.
+  - Remediation: Remove the package and its HintPath.
+- **issue-8** [critical/system-web] Microsoft.AspNet.Web.Optimization 1.1.3 (System.Web.Optimization) is not on .NET 10 (TSMS_Atp_2_Final_Project/packages.config:17)
+  - Description: System.Web.Optimization depends on System.Web and has no .NET 10 build, so BundleConfig, BundleTable and the Scripts.Render/Styles.Render helpers cannot compile.
+  - Remediation: Remove the package and its HintPath and add LigerShark.WebOptimizer.Core (or plain link and script tags to the files under wwwroot) to serve the same bundles at the same URLs.
+- **issue-9** [high/package-compatibility] WebGrease 1.5.2 has no .NET 10 build (TSMS_Atp_2_Final_Project/packages.config:26)
+  - Description: WebGrease 1.5.2 (minifier used by System.Web.Optimization) is .NET Framework only.
+  - Remediation: Remove the package, the WebGreaseLibPath property and the HintPath, and remove the WebGrease bindingRedirect from Web.config.
+- **issue-10** [critical/package-compatibility] Microsoft.AspNet.SignalR 2.2.1 has no .NET 10 build (TSMS_Atp_2_Final_Project/packages.config:13)
+  - Description: SignalR 2.2.1 (OWIN/System.Web based) is not available for .NET 10; the application only maps it and defines no hubs.
+  - Remediation: Remove the SignalR packages (Microsoft.AspNet.SignalR, .Core, .SystemWeb) and remove app.MapSignalR from StartUp.cs and, if a hub is added later, use ASP.NET Core SignalR (AddSignalR and MapHub) with its JavaScript client.
+- **issue-11** [critical/package-compatibility] Microsoft.AspNet.SignalR.Core 2.2.1 has no .NET 10 build (TSMS_Atp_2_Final_Project/packages.config:14)
+  - Description: SignalR.Core 2.2.1 targets net45 only and does not restore for net10.0.
+  - Remediation: Remove the package and its HintPath in the project file.
+- **issue-12** [critical/system-web] Microsoft.AspNet.SignalR.SystemWeb 2.2.1 depends on System.Web (TSMS_Atp_2_Final_Project/packages.config:16)
+  - Description: SignalR.SystemWeb hosts SignalR inside System.Web and has no .NET 10 build.
+  - Remediation: Remove the package and its HintPath in the project file.
+- **issue-13** [critical/package-compatibility] Microsoft.Owin 2.1.0 has no .NET 10 build (TSMS_Atp_2_Final_Project/packages.config:19)
+  - Description: Microsoft.Owin 2.1.0 is a net45 build whose only consumer is StartUp.cs and SignalR.
+  - Remediation: Remove the package and its HintPath and delete the OWIN startup class.
+- **issue-14** [critical/system-web] Microsoft.Owin.Host.SystemWeb 2.1.0 depends on System.Web (TSMS_Atp_2_Final_Project/packages.config:20)
+  - Description: The OWIN System.Web host (OwinStartup discovery) has no .NET 10 build.
+  - Remediation: Remove the package and its HintPath.
+- **issue-15** [critical/package-compatibility] Microsoft.Owin.Security 2.1.0 has no .NET 10 build (TSMS_Atp_2_Final_Project/packages.config:21)
+  - Description: Microsoft.Owin.Security 2.1.0 is net45 only and nothing in the code uses it.
+  - Remediation: Remove the package and its HintPath.
+- **issue-16** [critical/package-compatibility] Owin 1.0 has no .NET 10 build (TSMS_Atp_2_Final_Project/packages.config:25)
+  - Description: The Owin 1.0 package (IAppBuilder) is a net40 build with no .NET Standard assembly.
+  - Remediation: Remove the package and its HintPath.
+- **issue-17** [high/configuration] Connection string in web.config is not read by ASP.NET Core (TSMS_Atp_2_Final_Project/Web.config:41)
+  - Description: The TsmsDBContext connection string (with a hard-coded sa password) lives only in web.config, which ASP.NET Core does not read, so the DbContext cannot find it.
+  - Remediation: Move the value to ConnectionStrings:TsmsDBContext in appsettings.json (password into user secrets or an environment variable) and read it with builder.Configuration.GetConnectionString and pass it to the TsmsDBContext constructor (see the TsmsDBContext issue) and carry the Web.Debug.config and Web.Release.config transforms into appsettings.Development.json and appsettings.Production.json. The tsms database needs no change.
+- **issue-18** [high/configuration] entityFramework configuration section is not read on .NET 10 (TSMS_Atp_2_Final_Project/Web.config:21)
+  - Description: The <entityFramework> section (LocalDbConnectionFactory, SqlProviderServices) and its configSections declaration are app.config based and are ignored by EF 6.5 on ASP.NET Core, so the default connection factory and provider are not registered.
+  - Remediation: Add a DbConfiguration class (SetProviderServices for System.Data.SqlClient with SqlProviderServices.Instance, and SetDefaultConnectionFactory if the LocalDb default is needed) and apply it with [DbConfigurationType] on TsmsDBContext and delete the configSections and entityFramework elements.
+- **issue-19** [medium/configuration] system.web compilation and httpRuntime have no effect (TSMS_Atp_2_Final_Project/Web.config:17)
+  - Description: <system.web> compilation debug and httpRuntime targetFramework are ASP.NET 4.x settings that ASP.NET Core ignores.
+  - Remediation: Delete the system.web element and set debug behaviour through ASPNETCORE_ENVIRONMENT and the Debug/Release configuration and apply the default 30 MB request limit explicitly through Kestrel MaxRequestBodySize and FormOptions only if the upload limit of 5 MB in the controllers needs a different cap.
+- **issue-20** [low/configuration] appSettings keys are for System.Web.WebPages (TSMS_Atp_2_Final_Project/Web.config:11)
+  - Description: webpages:Version, webpages:Enabled, ClientValidationEnabled and UnobtrusiveJavaScriptEnabled are read only by System.Web.Mvc and WebPages, not by ASP.NET Core.
+  - Remediation: Delete the appSettings block (client validation and unobtrusive attributes are on by default in Core Tag Helpers and HTML helpers) and keep the jquery.validate and jquery.validate.unobtrusive scripts loaded by the views.
+- **issue-21** [low/configuration] assemblyBinding redirect for WebGrease (TSMS_Atp_2_Final_Project/Web.config:31)
+  - Description: The runtime assemblyBinding redirect for WebGrease is a .NET Framework setting that .NET 10 ignores.
+  - Remediation: Delete the runtime element together with the WebGrease package.
+- **issue-22** [medium/mvc-migration] Views/web.config Razor host and namespaces must become _ViewImports.cshtml (TSMS_Atp_2_Final_Project/Views/web.config:11)
+  - Description: The system.web.webPages.razor section (MvcWebRazorHostFactory, WebViewPage, namespaces System.Web.Mvc, System.Web.Mvc.Ajax, System.Web.Mvc.Html, System.Web.Routing) is not read by ASP.NET Core Razor, so views lose their namespaces and helpers.
+  - Remediation: Add Views/_ViewImports.cshtml with @using TSMS_Atp_2_Final_Project, @using TSMS_Atp_2_Final_Project.Models.Com.Tsms and @addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers and delete Views/web.config.
+- **issue-23** [low/configuration] BlockViewHandler in Views/web.config (TSMS_Atp_2_Final_Project/Views/web.config:28)
+  - Description: The system.webServer handler that returns 404 for files under Views is an IIS/System.Web handler that has no effect on ASP.NET Core.
+  - Remediation: Delete it; Views stay outside wwwroot and are never served as static files by UseStaticFiles.
+- **issue-24** [critical/mvc-migration] Global.asax is not used by ASP.NET Core (TSMS_Atp_2_Final_Project/Global.asax:1)
+  - Description: Global.asax with Inherits MvcApplication is a System.Web application file with no meaning in ASP.NET Core, where Program.cs builds the pipeline.
+  - Remediation: Delete Global.asax and create Program.cs with WebApplication.CreateBuilder, AddControllersWithViews, AddDistributedMemoryCache, AddSession, UseStaticFiles, UseRouting, UseSession, UseAuthorization and MapControllerRoute(name: "Default", pattern: "{controller=Home}/{action=Index}/{id?}").
+- **issue-25** [critical/system-web] MvcApplication derives from System.Web.HttpApplication (TSMS_Atp_2_Final_Project/Global.asax.cs:14)
+  - Description: MvcApplication : System.Web.HttpApplication with Application_Start, AreaRegistration, RouteTable.Routes and BundleTable.Bundles do not exist on .NET 10.
+  - Remediation: Delete the class and move the work of Application_Start into Program.cs (routes into MapControllerRoute, bundles into WebOptimizer or static tags, areas are not used) and remove the System.Web.Mvc, System.Web.Routing and System.Web.Optimization usings.
+- **issue-26** [high/data-access] EF6 initializer and database warm-up in Application_Start (TSMS_Atp_2_Final_Project/Global.asax.cs:18)
+  - Description: Database.SetInitializer(new DBSeeder()) and the db.Users.ToList() warm-up run in Application_Start, which never runs on ASP.NET Core, so the DropCreateDatabaseIfModelChanges seeding is no longer triggered.
+  - Remediation: Call Database.SetInitializer(new DBSeeder()) and a scope that creates TsmsDBContext and runs db.Users.ToList() in Program.cs before app.Run (or set the initializer in the DbConfiguration class) and keep EF6 6.5.x. Database changes are not part of the upgrade: the seeder, which drops and recreates the tsms tables when the model changes, keeps its current behaviour.
+- **issue-27** [high/system-web] OWIN startup attribute and class (TSMS_Atp_2_Final_Project/StartUp.cs:8)
+  - Description: [assembly: OwinStartup] and IAppBuilder come from Microsoft.Owin and Owin packages that do not exist on .NET 10 and are discovered only by the System.Web OWIN host.
+  - Remediation: Delete StartUp.cs and put any startup work in Program.cs.
+- **issue-28** [high/system-web] app.MapSignalR with no hubs (TSMS_Atp_2_Final_Project/StartUp.cs:16)
+  - Description: app.MapSignalR() uses the SignalR 2 OWIN extension, which does not exist on .NET 10; the application defines no hub that uses it.
+  - Remediation: Remove the call and the unused Scripts/jquery.signalR-2.2.1.js script reference and, only if real-time features are wanted, add builder.Services.AddSignalR and app.MapHub in Program.cs.
+- **issue-29** [medium/mvc-migration] RouteConfig.IgnoreRoute for .axd handlers (TSMS_Atp_2_Final_Project/App_Start/RouteConfig.cs:14)
+  - Description: routes.IgnoreRoute (System.Web.Routing RouteCollection) does not exist in ASP.NET Core; .axd handlers are not present.
+  - Remediation: Delete the call and delete the RouteConfig class after moving its route into Program.cs.
+- **issue-30** [medium/mvc-migration] RouteConfig MapRoute with UrlParameter.Optional (TSMS_Atp_2_Final_Project/App_Start/RouteConfig.cs:16)
+  - Description: routes.MapRoute and UrlParameter.Optional are System.Web.Mvc types missing in ASP.NET Core.
+  - Remediation: Register app.MapControllerRoute(name: "Default", pattern: "{controller=Home}/{action=Index}/{id?}") in Program.cs after UseRouting so that all URLs (/Admin/Index, /TeachersExam/CreateExam, ...) stay the same.
+- **issue-31** [medium/system-web] Script bundle ~/bundles/scripts (TSMS_Atp_2_Final_Project/App_Start/BundleConfig.cs:10)
+  - Description: ScriptBundle and BundleCollection come from System.Web.Optimization and are not on .NET 10.
+  - Remediation: Register the same files (Custom_Login.js, MyCustomFile.js, jquery-ui-1.12.1.js) in WebOptimizer with AddJavaScriptBundle("/bundles/scripts", ...) or list them as script tags under wwwroot/Scripts and delete BundleConfig.
+- **issue-32** [medium/system-web] Script bundle ~/Bundles/js (TSMS_Atp_2_Final_Project/App_Start/BundleConfig.cs:16)
+  - Description: The 14-file ScriptBundle uses System.Web.Optimization; it also lists ~/Content/js/plugins/validator.js, which does not exist (the file is plugins/validator/validator.js).
+  - Remediation: Register the files in the same order in WebOptimizer with AddJavaScriptBundle("/Bundles/js", ...) with the validator path corrected to plugins/validator/validator.js, or write them as script tags in _Layout, with the files under wwwroot/Content.
+- **issue-33** [medium/system-web] Style bundle ~/bundles/styles (TSMS_Atp_2_Final_Project/App_Start/BundleConfig.cs:32)
+  - Description: StyleBundle comes from System.Web.Optimization and is not on .NET 10.
+  - Remediation: Register the two files with WebOptimizer AddCssBundle("/bundles/styles", ...) or link them directly from wwwroot/Content.
+- **issue-34** [medium/system-web] Style bundle ~/Bundles/css (TSMS_Atp_2_Final_Project/App_Start/BundleConfig.cs:37)
+  - Description: The nine-file StyleBundle uses System.Web.Optimization, which has no .NET 10 build.
+  - Remediation: Register the nine css files in the same order with WebOptimizer AddCssBundle("/Bundles/css", ...) (the font-awesome and icheck relative url() paths keep working when files stay in wwwroot/Content) or link them directly.
+- **issue-35** [low/system-web] BundleTable.EnableOptimizations (TSMS_Atp_2_Final_Project/App_Start/BundleConfig.cs:48)
+  - Description: BundleTable is System.Web.Optimization only.
+  - Remediation: Delete the block and enable WebOptimizer minification only outside Development (builder.Environment.IsDevelopment()).
+- **issue-36** [high/data-access] TsmsDBContext finds its connection string by name in web.config (TSMS_Atp_2_Final_Project/Models/Com/Tsms/TsmsDBContext.cs:10)
+  - Description: TsmsDBContext has no constructor taking a connection string and relies on the name convention reading web.config, so on .NET 10 it falls back to a LocalDb database instead of tsms.
+  - Remediation: Add constructors TsmsDBContext() : base(connectionString) and TsmsDBContext(string nameOrConnectionString) fed from IConfiguration (appsettings.json ConnectionStrings:TsmsDBContext) and register the context with a per-request lifetime (AddScoped) so controllers get it by constructor injection instead of new TsmsDBContext(), and keep EF6 6.5.x. The tsms database needs no change.
+- **issue-37** [high/mvc-migration] MyCustomFunctions is a Controller using HttpPostedFileBase, System.Web.Mvc and System.Web.Caching (TSMS_Atp_2_Final_Project/Models/Com/Tsms/MyCustomFunctions.cs:15)
+  - Description: MyCustomFunctions derives from System.Web.Mvc.Controller, takes HttpPostedFileBase and returns System.Web.Mvc.SelectListItem, and imports System.Web.Caching, none of which exist in ASP.NET Core.
+  - Remediation: Make MyCustomFunctions a static class without a Controller base and change HttpPostedFileBase to IFormFile (Length instead of ContentLength) and SelectListItem to Microsoft.AspNetCore.Mvc.Rendering.SelectListItem and delete the using System.Web.Mvc and System.Web.Caching lines (5 and 8).
+- **issue-38** [high/system-web] _Layout uses System.Web.Optimization Scripts.Render and Styles.Render (TSMS_Atp_2_Final_Project/Views/Shared/_Layout.cshtml:1)
+  - Description: @using System.Web.Optimization and @Styles.Render/@Scripts.Render (lines 16-18) cannot compile on ASP.NET Core.
+  - Remediation: Delete the using and replace the three render calls with link and script tags to the WebOptimizer bundle URLs /Bundles/css, /Bundles/js and /bundles/scripts (or the individual files) and change Html.Partial("_Header") calls to await Html.PartialAsync or the partial tag helper.
+- **issue-39** [high/system-web] _TSMSLayout uses Scripts.Render (TSMS_Atp_2_Final_Project/Views/Shared/_TSMSLayout.cshtml:1)
+  - Description: @using System.Web.Optimization and @Scripts.Render (line 7) cannot compile on ASP.NET Core.
+  - Remediation: Delete the using and replace Scripts.Render with a script tag for the /bundles/scripts WebOptimizer bundle (or the three files).
+- **issue-40** [high/system-web] _Header imports System.Web.Mvc (TSMS_Atp_2_Final_Project/Views/Shared/_Header.cshtml:3)
+  - Description: @using System.Web.Mvc (line 3) refers to a namespace that does not exist in ASP.NET Core and fails the Razor compile.
+  - Remediation: Delete the System.Web.Mvc using (and the redundant System.Web using) and use Microsoft.AspNetCore.Mvc where RedirectResult is needed and delete the no-op new RedirectResult(...) on line 8 or do the redirect in the controller.
+- **issue-41** [high/system-web] _Header reads Session["userdetail"] in the view (TSMS_Atp_2_Final_Project/Views/Shared/_Header.cshtml:5)
+  - Description: Razor views in ASP.NET Core have no Session property and Session cannot hold a UserDetail object.
+  - Remediation: Store the UserDetail id in session (HttpContext.Session.SetInt32) and load the UserDetail through an injected TsmsDBContext or a ViewComponent (or a JSON-serialised copy through Context.Session.GetString and System.Text.Json) and use Context.Session in the view.
+- **issue-42** [high/system-web] Batche/Index reads Session["userdetail"] in the view (TSMS_Atp_2_Final_Project/Views/Batche/Index.cshtml:148)
+  - Description: Session indexer on the view and an object cast do not exist in ASP.NET Core Razor.
+  - Remediation: Read the user through Context.Session (JSON-serialised UserDetail or its id looked up by the injected TsmsDBContext) or pass it in the view model.
+- **issue-43** [medium/project-structure] Static files in Content/ and Scripts/ are not served outside wwwroot (TSMS_Atp_2_Final_Project/Views/Shared/_Layout.cshtml:22)
+  - Description: The layout links ~/Content/... and ~/Scripts/... files that ASP.NET Core serves only from wwwroot, so CSS, JS, fonts and uploaded images return 404.
+  - Remediation: Move Content/, Scripts/ and fonts/ under wwwroot with the same names and call app.UseStaticFiles() in Program.cs so that URLs, the stored pic_path values (~/Content/img/tsms/...) and the font url() paths stay valid, and fix the missing ~/Content/img/tsms/financial-literacy.gif icon reference on line 7.
+- **issue-44** [medium/mvc-migration] Admin/Manage reads an entity query from TempData (TSMS_Atp_2_Final_Project/Views/Admin/Manage.cshtml:37)
+  - Description: TempData["course"] holds an IQueryable of Course set by the controller; ASP.NET Core TempData serialises to JSON and cannot hold it, so the cast returns null.
+  - Remediation: Read the courses from a view model or ViewBag property that the Manage action sets instead of TempData.
+- **issue-45** [medium/mvc-migration] Batche/Index reads entity lists from TempData (TSMS_Atp_2_Final_Project/Views/Batche/Index.cshtml:54)
+  - Description: Entity lists in TempData["studentassignbatches"], ["userdetails"] and ["Courses"] (lines 54-56) are not supported by the Core TempData serializer.
+  - Remediation: Pass the lists through ViewBag or a view model set by BatcheController.Index (line 27).
+- **issue-46** [medium/mvc-migration] Course/Index reads entity list from TempData (TSMS_Atp_2_Final_Project/Views/Course/Index.cshtml:43)
+  - Description: TempData["batches"] holds List<Batche> which ASP.NET Core TempData cannot serialise.
+  - Remediation: Read it from ViewBag or a view model set by CourseController.Index.
+- **issue-47** [medium/mvc-migration] Instructor/Index reads entity list from TempData (TSMS_Atp_2_Final_Project/Views/Instructor/Index.cshtml:77)
+  - Description: TempData["Batches"] holds List<Batche> which ASP.NET Core TempData cannot serialise.
+  - Remediation: Read it from ViewBag or a view model set by InstructorController.Index.
+- **issue-48** [medium/mvc-migration] Students/Index reads entity list from TempData (TSMS_Atp_2_Final_Project/Views/Students/Index.cshtml:76)
+  - Description: TempData["studentassignbatches"] holds entities which ASP.NET Core TempData cannot serialise.
+  - Remediation: Read it from ViewBag or a view model set by StudentsController.Index.
+- **issue-49** [high/system-web] HomeController login keeps session state with Session[] and an entity object (TSMS_Atp_2_Final_Project/Controllers/HomeController.cs:37)
+  - Description: Session["CurrentUser"] = CurrentUser (a User entity) and the other Session[...] writes use the System.Web Session indexer, which ASP.NET Core ISession lacks (it only stores strings and bytes).
+  - Remediation: Change the usings to Microsoft.AspNetCore.Mvc and add AddDistributedMemoryCache and AddSession with UseSession in Program.cs and write the values with HttpContext.Session.SetString("Userid", ...) and SetInt32("UserDetailid", ...) and store the User and UserDetail objects as System.Text.Json strings (or only the ids) and keep the same session keys and the same redirects to Admin/Index and Student/Index.
+- **issue-50** [high/mvc-migration] View(viewName, masterName) overload does not exist (TSMS_Atp_2_Final_Project/Controllers/HomeController.cs:19)
+  - Description: View("Index", "_TSMSLayout") and View("Index", "_TSMSLayout", user) use the MVC 5 master-name overloads, which ASP.NET Core does not have (the second string would be read as a model).
+  - Remediation: Return View("Index") and View("Index", user) and set Layout = "_TSMSLayout" at the top of Views/Home/Index.cshtml so the login page keeps its layout (lines 19, 29 and 58).
+- **issue-51** [high/mvc-migration] [Bind(Include=...)] on the login action (TSMS_Atp_2_Final_Project/Controllers/HomeController.cs:24)
+  - Description: BindAttribute in ASP.NET Core takes the property list in its constructor and has no settable Include property, so [Bind(Include = "UserId,password")] does not compile.
+  - Remediation: Change to [Bind("UserId,password")] User user and return IActionResult.
+- **issue-52** [high/system-web] AdminController session guard and Session[] use (TSMS_Atp_2_Final_Project/Controllers/AdminController.cs:19)
+  - Description: protected override void OnActionExecuting(ActionExecutingContext) and Session[...] (lines 21, 29, 37, 48-52, 57, 74, 98, plus Session.Clear and Session.Abandon in Logout) use System.Web.Mvc types; in ASP.NET Core OnActionExecuting is public and there is no Session indexer or Abandon.
+  - Remediation: Use Microsoft.AspNetCore.Mvc and Microsoft.AspNetCore.Mvc.Filters and make the override public with the parameter ActionExecutingContext context and read the values through HttpContext.Session.GetString and GetInt32 and change Logout to HttpContext.Session.Clear() and set context.Result = RedirectToAction("Index", "Home") when the session has no Userid, and register AddSession and UseSession in Program.cs and change ActionResult to IActionResult.
+- **issue-53** [high/mvc-migration] ChangePassword uses [Bind(Include=...)] (TSMS_Atp_2_Final_Project/Controllers/AdminController.cs:89)
+  - Description: BindAttribute.Include does not exist in ASP.NET Core.
+  - Remediation: Change to [Bind("password,password0,password1")] and replace TryUpdateModel with TryUpdateModelAsync (see its issue).
+- **issue-54** [high/mvc-migration] Add action uses [Bind(Include=...)] and HttpPostedFileBase (TSMS_Atp_2_Final_Project/Controllers/AdminController.cs:131)
+  - Description: BindAttribute.Include and HttpPostedFileBase (ContentType, ContentLength, FileName, SaveAs) are System.Web types that do not exist in ASP.NET Core.
+  - Remediation: Change to [Bind("heading,pic_path,adding_date,body")] and IFormFile pic_path (ContentType, Length, FileName and CopyToAsync to a FileStream instead of SaveAs) and keep the multipart form field name pic_path.
+- **issue-55** [high/mvc-migration] EditUserProfile uses [Bind(Include=...)] and HttpPostedFileBase (TSMS_Atp_2_Final_Project/Controllers/AdminController.cs:243)
+  - Description: BindAttribute.Include and HttpPostedFileBase do not exist in ASP.NET Core.
+  - Remediation: Change to [Bind("id,pic_path,...")] and IFormFile Modifyedpic_path with Length and CopyToAsync.
+- **issue-56** [high/mvc-migration] Edit (vendor) uses [Bind(Include=...)] and HttpPostedFileBase (TSMS_Atp_2_Final_Project/Controllers/AdminController.cs:339)
+  - Description: BindAttribute.Include and HttpPostedFileBase do not exist in ASP.NET Core.
+  - Remediation: Change to [Bind("Modifyedpic_path,heading,pic_path,body")] and IFormFile Modifyedpic_path.
+- **issue-57** [high/system-web] AdminController uses Server.MapPath and Request.MapPath (TSMS_Atp_2_Final_Project/Controllers/AdminController.cs:163)
+  - Description: Server.MapPath and Request.MapPath (lines 163, 212, 214, 248, 298, 345, 381) do not exist in ASP.NET Core.
+  - Remediation: Inject IWebHostEnvironment and build the path with Path.Combine(_env.WebRootPath, "Content/img/tsms/vendor", pic) and map the stored ~/ values with _env.WebRootPath + path.TrimStart('~') and keep the stored pic_path values unchanged.
+- **issue-58** [medium/mvc-migration] AdminController returns HttpStatusCodeResult and HttpNotFound (TSMS_Atp_2_Final_Project/Controllers/AdminController.cs:34)
+  - Description: new HttpStatusCodeResult(HttpStatusCode...) (lines 64, 81, 106, 195, 233, 325) and HttpNotFound (lines 34, 332) are System.Web.Mvc types missing in ASP.NET Core.
+  - Remediation: Replace with NotFound("Invalid User!") and BadRequest() (or StatusCode(StatusCodes.Status502BadGateway) at line 233) keeping the same status codes.
+- **issue-59** [high/mvc-migration] Manage stores an entity query in TempData (TSMS_Atp_2_Final_Project/Controllers/AdminController.cs:224)
+  - Description: TempData["course"] = course stores an IQueryable, which the ASP.NET Core TempData provider cannot serialise (InvalidOperationException).
+  - Remediation: Set ViewBag.Courses = course.ToList() and change Views/Admin/Manage.cshtml line 37 to read it.
+- **issue-60** [medium/mvc-migration] TryUpdateModel(object, string[]) in AdminController (TSMS_Atp_2_Final_Project/Controllers/AdminController.cs:116)
+  - Description: TryUpdateModel(model, string[] includeProperties) (lines 116, 285, 368) does not exist; ASP.NET Core has the async TryUpdateModelAsync.
+  - Remediation: Make the action async and call await TryUpdateModelAsync(olduser, "", u => u.password) with the same property list at each of the three places.
+- **issue-61** [low/package-compatibility] System.Data.SqlClient.SqlException catches in AdminController (TSMS_Atp_2_Final_Project/Controllers/AdminController.cs:167)
+  - Description: System.Data.SqlClient.SqlException (lines 167, 303, 386) is no longer part of the framework on .NET 10 and compiles only with the System.Data.SqlClient package.
+  - Remediation: Add PackageReference System.Data.SqlClient to the project and keep the catch blocks as they are.
+- **issue-62** [medium/system-web] AdminController imports System.Web.Caching (TSMS_Atp_2_Final_Project/Controllers/AdminController.cs:8)
+  - Description: using System.Web.Caching (line 8) refers to a namespace that does not exist on .NET 10 and the cache is not used.
+  - Remediation: Delete the using (and the System.Web.Mvc using, replaced by Microsoft.AspNetCore.Mvc).
+- **issue-63** [high/system-web] AdminsController session guard (TSMS_Atp_2_Final_Project/Controllers/AdminsController.cs:18)
+  - Description: protected override OnActionExecuting(ActionExecutingContext) with Session["Userid"] uses System.Web.Mvc and the missing Session indexer.
+  - Remediation: Use Microsoft.AspNetCore.Mvc.Filters and a public override OnActionExecuting(ActionExecutingContext context) and read HttpContext.Session.GetString("Userid") and set context.Result = RedirectToAction("Index", "Home") when empty (or one shared filter attribute used by all controllers).
+- **issue-64** [high/mvc-migration] Admins Create uses [Bind(Include=...)] and HttpPostedFileBase (TSMS_Atp_2_Final_Project/Controllers/AdminsController.cs:58)
+  - Description: BindAttribute.Include and HttpPostedFileBase do not exist in ASP.NET Core.
+  - Remediation: Change to [Bind("fullname,first_name,...")] and IFormFile pic_path (Length, ContentType, CopyToAsync).
+- **issue-65** [high/mvc-migration] Admins Edit uses [Bind(Include=...)] and HttpPostedFileBase (TSMS_Atp_2_Final_Project/Controllers/AdminsController.cs:155)
+  - Description: BindAttribute.Include and HttpPostedFileBase do not exist in ASP.NET Core.
+  - Remediation: Change to [Bind("id,Modifyedpic_path,...")] and IFormFile Modifyedpic_path.
+- **issue-66** [high/system-web] AdminsController uses Server.MapPath and Request.MapPath (TSMS_Atp_2_Final_Project/Controllers/AdminsController.cs:112)
+  - Description: Server.MapPath and Request.MapPath (lines 112, 162, 215, 263, 265) do not exist in ASP.NET Core.
+  - Remediation: Inject IWebHostEnvironment and use Path.Combine(_env.WebRootPath, "Content/img/tsms/admin", pic) and map stored ~/ paths with _env.WebRootPath + path.TrimStart('~').
+- **issue-67** [medium/mvc-migration] AdminsController returns HttpStatusCodeResult and HttpNotFound (TSMS_Atp_2_Final_Project/Controllers/AdminsController.cs:36)
+  - Description: HttpStatusCodeResult (lines 36, 139, 242) and HttpNotFound (lines 43, 146, 249) do not exist in ASP.NET Core.
+  - Remediation: Replace with BadRequest() and NotFound() at each of the six places.
+- **issue-68** [medium/mvc-migration] TryUpdateModel(object, string[]) in AdminsController (TSMS_Atp_2_Final_Project/Controllers/AdminsController.cs:201)
+  - Description: TryUpdateModel with a property list does not exist in ASP.NET Core.
+  - Remediation: Make Edit async and call await TryUpdateModelAsync(olduserdetail, "", ...) with one expression per listed property.
+- **issue-69** [low/package-compatibility] System.Data.SqlClient.SqlException catches in AdminsController (TSMS_Atp_2_Final_Project/Controllers/AdminsController.cs:116)
+  - Description: SqlException at lines 116 and 220 compiles on .NET 10 only with the System.Data.SqlClient package.
+  - Remediation: Add PackageReference System.Data.SqlClient and keep the catch blocks.
+- **issue-70** [high/system-web] BatcheController session guard (TSMS_Atp_2_Final_Project/Controllers/BatcheController.cs:17)
+  - Description: protected override OnActionExecuting with the Session indexer does not exist in ASP.NET Core.
+  - Remediation: Use a public override OnActionExecuting(ActionExecutingContext context) from Microsoft.AspNetCore.Mvc.Filters or the shared session filter and read HttpContext.Session.GetString.
+- **issue-71** [high/mvc-migration] Batche Create uses [Bind(Include=...)] (TSMS_Atp_2_Final_Project/Controllers/BatcheController.cs:79)
+  - Description: BindAttribute.Include does not exist in ASP.NET Core.
+  - Remediation: Change to [Bind("batch_code,name,...,routine")].
+- **issue-72** [high/mvc-migration] Batche Edit uses [Bind(Include=...)] (TSMS_Atp_2_Final_Project/Controllers/BatcheController.cs:128)
+  - Description: BindAttribute.Include does not exist in ASP.NET Core.
+  - Remediation: Change to [Bind("batch_code,name,...,routine")].
+- **issue-73** [medium/mvc-migration] BatcheController returns HttpStatusCodeResult and HttpNotFound (TSMS_Atp_2_Final_Project/Controllers/BatcheController.cs:54)
+  - Description: HttpStatusCodeResult (lines 54, 109, 146) and HttpNotFound (lines 61, 116, 153) do not exist in ASP.NET Core.
+  - Remediation: Replace with BadRequest() and NotFound() at the six places.
+- **issue-74** [high/mvc-migration] BatcheController stores entity lists in TempData (TSMS_Atp_2_Final_Project/Controllers/BatcheController.cs:27)
+  - Description: TempData[...] = List<Studentassignbatche>/List<UserDetail> (lines 27, 28) and a string (lines 64, 156) are written; the Core TempData provider throws for entity lists.
+  - Remediation: Put the lists in ViewBag (or a view model) and update Views/Batche/Index.cshtml lines 54-56 and keep TempData only for simple strings such as TempData["Courses"] at lines 64 and 156 (Views/Batche/Delete.cshtml and Details.cshtml read it as a string).
+- **issue-75** [medium/mvc-migration] Json(..., JsonRequestBehavior.DenyGet) (TSMS_Atp_2_Final_Project/Controllers/BatcheController.cs:39)
+  - Description: JsonRequestBehavior does not exist in ASP.NET Core and JsonResult is Microsoft.AspNetCore.Mvc.JsonResult (lines 39, 46).
+  - Remediation: Return Json(studentid) from the [HttpPost] action (POST-only is enforced by the attribute) and register AddControllersWithViews().AddJsonOptions(o => o.JsonSerializerOptions.PropertyNamingPolicy = null) so the JSON property names (UserId, ...) stay the same for the client scripts, and break the EF navigation cycle for UserDetails (line 46) by projecting to an anonymous type.
+- **issue-76** [high/system-web] CourseController session guard (TSMS_Atp_2_Final_Project/Controllers/CourseController.cs:18)
+  - Description: protected override OnActionExecuting with the Session indexer does not exist in ASP.NET Core.
+  - Remediation: Use a public override OnActionExecuting(ActionExecutingContext context) or the shared session filter and HttpContext.Session.GetString.
+- **issue-77** [high/mvc-migration] Course Create uses [Bind(Include=...)] and HttpPostedFileBase (TSMS_Atp_2_Final_Project/Controllers/CourseController.cs:57)
+  - Description: BindAttribute.Include and HttpPostedFileBase do not exist in ASP.NET Core.
+  - Remediation: Change to [Bind("name,vendor_heading,code,pic_path,adding_date,details")] and IFormFile pic_path.
+- **issue-78** [high/mvc-migration] Course Edit uses [Bind(Include=...)] and HttpPostedFileBase (TSMS_Atp_2_Final_Project/Controllers/CourseController.cs:136)
+  - Description: BindAttribute.Include and HttpPostedFileBase do not exist in ASP.NET Core.
+  - Remediation: Change to [Bind("Modifyedpic_path,name,...")] and IFormFile Modifyedpic_path.
+- **issue-79** [high/system-web] CourseController uses Server.MapPath and Request.MapPath (TSMS_Atp_2_Final_Project/Controllers/CourseController.cs:93)
+  - Description: Server.MapPath and Request.MapPath (lines 93, 141, 181, 229, 231) do not exist in ASP.NET Core.
+  - Remediation: Inject IWebHostEnvironment and use Path.Combine(_env.WebRootPath, "Content/img/tsms/course", pic) and map stored ~/ paths with _env.WebRootPath + path.TrimStart('~').
+- **issue-80** [medium/mvc-migration] CourseController returns HttpStatusCodeResult and HttpNotFound (TSMS_Atp_2_Final_Project/Controllers/CourseController.cs:37)
+  - Description: HttpStatusCodeResult (lines 37, 120, 208) and HttpNotFound (lines 44, 127, 215) do not exist in ASP.NET Core.
+  - Remediation: Replace with BadRequest() and NotFound() at the six places.
+- **issue-81** [high/mvc-migration] CourseController stores List<Batche> in TempData (TSMS_Atp_2_Final_Project/Controllers/CourseController.cs:28)
+  - Description: TempData["batches"] = db.Batches.ToList() cannot be serialised by the ASP.NET Core TempData provider.
+  - Remediation: Set ViewBag.Batches instead and change Views/Course/Index.cshtml line 43 to read it.
+- **issue-82** [medium/mvc-migration] TryUpdateModel(object, string[]) in CourseController (TSMS_Atp_2_Final_Project/Controllers/CourseController.cs:168)
+  - Description: TryUpdateModel with a property list does not exist in ASP.NET Core.
+  - Remediation: Make Edit async and call await TryUpdateModelAsync(oldcourse, "", c => c.name, c => c.vendor_heading, c => c.code, c => c.pic_path, c => c.details).
+- **issue-83** [low/package-compatibility] System.Data.SqlClient.SqlException catches in CourseController (TSMS_Atp_2_Final_Project/Controllers/CourseController.cs:97)
+  - Description: SqlException at lines 97 and 186 compiles on .NET 10 only with the System.Data.SqlClient package.
+  - Remediation: Add PackageReference System.Data.SqlClient and keep the catch blocks.
+- **issue-84** [high/system-web] ExamController session guard (TSMS_Atp_2_Final_Project/Controllers/ExamController.cs:13)
+  - Description: protected override OnActionExecuting with the Session indexer does not exist in ASP.NET Core.
+  - Remediation: Use a public override OnActionExecuting(ActionExecutingContext context) or the shared session filter and HttpContext.Session.GetString and change the namespace to Microsoft.AspNetCore.Mvc.
+- **issue-85** [high/system-web] FinanceController session guard (TSMS_Atp_2_Final_Project/Controllers/FinanceController.cs:17)
+  - Description: protected override OnActionExecuting with the Session indexer does not exist in ASP.NET Core.
+  - Remediation: Use a public override OnActionExecuting(ActionExecutingContext context) or the shared session filter and HttpContext.Session.GetString.
+- **issue-86** [high/mvc-migration] Finance Create uses [Bind(Include=...)] (TSMS_Atp_2_Final_Project/Controllers/FinanceController.cs:57)
+  - Description: BindAttribute.Include does not exist in ASP.NET Core.
+  - Remediation: Change to [Bind("id,UserId,batch_code,debit,credit,balance,lastTrunsaction")].
+- **issue-87** [high/mvc-migration] Finance Edit uses [Bind(Include=...)] (TSMS_Atp_2_Final_Project/Controllers/FinanceController.cs:89)
+  - Description: BindAttribute.Include does not exist in ASP.NET Core.
+  - Remediation: Change to [Bind("id,UserId,batch_code,debit,credit,balance,lastTrunsaction")].
+- **issue-88** [medium/mvc-migration] FinanceController returns HttpStatusCodeResult and HttpNotFound (TSMS_Atp_2_Final_Project/Controllers/FinanceController.cs:35)
+  - Description: HttpStatusCodeResult (lines 35, 75, 108) and HttpNotFound (lines 42, 80, 115) do not exist in ASP.NET Core.
+  - Remediation: Replace with BadRequest() and NotFound() at the six places.
+- **issue-89** [high/system-web] InstructorController session guard (TSMS_Atp_2_Final_Project/Controllers/InstructorController.cs:18)
+  - Description: protected override OnActionExecuting with the Session indexer does not exist in ASP.NET Core.
+  - Remediation: Use a public override OnActionExecuting(ActionExecutingContext context) or the shared session filter and HttpContext.Session.GetString.
+- **issue-90** [high/mvc-migration] Instructor Create uses [Bind(Include=...)] and HttpPostedFileBase (TSMS_Atp_2_Final_Project/Controllers/InstructorController.cs:60)
+  - Description: BindAttribute.Include and HttpPostedFileBase do not exist in ASP.NET Core.
+  - Remediation: Change to [Bind("pic_path,first_name,...")] and IFormFile pic_path.
+- **issue-91** [high/mvc-migration] Instructor Edit uses [Bind(Include=...)] and HttpPostedFileBase (TSMS_Atp_2_Final_Project/Controllers/InstructorController.cs:148)
+  - Description: BindAttribute.Include and HttpPostedFileBase do not exist in ASP.NET Core.
+  - Remediation: Change to [Bind("Modifyedpic_path,InstructorId,...")] and IFormFile Modifyedpic_path.
+- **issue-92** [high/system-web] InstructorController uses Server.MapPath and Request.MapPath (TSMS_Atp_2_Final_Project/Controllers/InstructorController.cs:105)
+  - Description: Server.MapPath and Request.MapPath (lines 105, 154, 207, 256, 258) do not exist in ASP.NET Core.
+  - Remediation: Inject IWebHostEnvironment and use Path.Combine(_env.WebRootPath, "Content/img/tsms/instructor", pic) and map stored ~/ paths with _env.WebRootPath + path.TrimStart('~').
+- **issue-93** [medium/mvc-migration] InstructorController returns HttpStatusCodeResult and HttpNotFound (TSMS_Atp_2_Final_Project/Controllers/InstructorController.cs:38)
+  - Description: HttpStatusCodeResult (lines 38, 132, 234) and HttpNotFound (lines 45, 139, 241) do not exist in ASP.NET Core.
+  - Remediation: Replace with BadRequest() and NotFound() at the six places.
+- **issue-94** [high/mvc-migration] InstructorController stores List<Batche> in TempData (TSMS_Atp_2_Final_Project/Controllers/InstructorController.cs:28)
+  - Description: TempData["Batches"] = db.Batches.ToList() cannot be serialised by the ASP.NET Core TempData provider.
+  - Remediation: Set ViewBag.Batches instead and change Views/Instructor/Index.cshtml line 77 to read it.
+- **issue-95** [medium/mvc-migration] TryUpdateModel(object, string[]) in InstructorController (TSMS_Atp_2_Final_Project/Controllers/InstructorController.cs:193)
+  - Description: TryUpdateModel with a property list does not exist in ASP.NET Core.
+  - Remediation: Make Edit async and call await TryUpdateModelAsync(oldinstructor, "", ...) with one expression per listed property.
+- **issue-96** [low/package-compatibility] System.Data.SqlClient.SqlException catches in InstructorController (TSMS_Atp_2_Final_Project/Controllers/InstructorController.cs:109)
+  - Description: SqlException at lines 109 and 212 compiles on .NET 10 only with the System.Data.SqlClient package.
+  - Remediation: Add PackageReference System.Data.SqlClient and keep the catch blocks.
+- **issue-97** [medium/system-web] Response.Write in Instructor Details (TSMS_Atp_2_Final_Project/Controllers/InstructorController.cs:35)
+  - Description: Response.Write(string) does not exist on ASP.NET Core HttpResponse and writes debug text into the page body.
+  - Remediation: Delete the debug line (it corrupts the HTML of the view) or use await Response.WriteAsync if the output must be kept.
+- **issue-98** [high/system-web] StudentController session guard (TSMS_Atp_2_Final_Project/Controllers/StudentController.cs:11)
+  - Description: protected override OnActionExecuting with the Session indexer does not exist in ASP.NET Core.
+  - Remediation: Use a public override OnActionExecuting(ActionExecutingContext context) or the shared session filter and HttpContext.Session.GetString.
+- **issue-99** [high/system-web] StudentExamController session guard and Session["CurrentUser"] cast (TSMS_Atp_2_Final_Project/Controllers/StudentExamController.cs:13)
+  - Description: OnActionExecuting with Session[...] (line 15) and (User)Session["CurrentUser"] (line 24) and (string)Session["Userid"]/["Level"] (lines 49-51) use the System.Web Session indexer, which ISession lacks.
+  - Remediation: Use a public override OnActionExecuting(ActionExecutingContext context) or the shared session filter and read the user from HttpContext.Session (JSON-deserialised User or the stored Userid) and replace the Session["Level"] checks with the level of that user.
+- **issue-100** [high/system-web] StudentsController session guard (TSMS_Atp_2_Final_Project/Controllers/StudentsController.cs:18)
+  - Description: protected override OnActionExecuting with the Session indexer does not exist in ASP.NET Core.
+  - Remediation: Use a public override OnActionExecuting(ActionExecutingContext context) or the shared session filter and HttpContext.Session.GetString.
+- **issue-101** [high/mvc-migration] Students Create uses [Bind(Include=...)] and HttpPostedFileBase (TSMS_Atp_2_Final_Project/Controllers/StudentsController.cs:59)
+  - Description: BindAttribute.Include and HttpPostedFileBase do not exist in ASP.NET Core.
+  - Remediation: Change to [Bind("fullname,first_name,...")] and IFormFile pic_path.
+- **issue-102** [high/mvc-migration] Students Edit uses [Bind(Include=...)] and HttpPostedFileBase (TSMS_Atp_2_Final_Project/Controllers/StudentsController.cs:152)
+  - Description: BindAttribute.Include and HttpPostedFileBase do not exist in ASP.NET Core.
+  - Remediation: Change to [Bind("id,Modifyedpic_path,...")] and IFormFile Modifyedpic_path.
+- **issue-103** [high/system-web] StudentsController uses Server.MapPath and Request.MapPath (TSMS_Atp_2_Final_Project/Controllers/StudentsController.cs:110)
+  - Description: Server.MapPath and Request.MapPath (lines 110, 159, 214, 261, 263) do not exist in ASP.NET Core.
+  - Remediation: Inject IWebHostEnvironment and use Path.Combine(_env.WebRootPath, "Content/img/tsms/student", pic) and map stored ~/ paths with _env.WebRootPath + path.TrimStart('~').
+- **issue-104** [medium/mvc-migration] StudentsController returns HttpStatusCodeResult and HttpNotFound (TSMS_Atp_2_Final_Project/Controllers/StudentsController.cs:37)
+  - Description: HttpStatusCodeResult (lines 37, 135, 240) and HttpNotFound (lines 44, 142, 247) do not exist in ASP.NET Core.
+  - Remediation: Replace with BadRequest() and NotFound() at the six places.
+- **issue-105** [high/mvc-migration] StudentsController stores an entity list in TempData (TSMS_Atp_2_Final_Project/Controllers/StudentsController.cs:28)
+  - Description: TempData["studentassignbatches"] = db.Studentassignbatches.ToList() cannot be serialised by the ASP.NET Core TempData provider.
+  - Remediation: Set ViewBag.StudentAssignBatches instead and change Views/Students/Index.cshtml line 76 to read it.
+- **issue-106** [medium/mvc-migration] TryUpdateModel(object, string[]) in StudentsController (TSMS_Atp_2_Final_Project/Controllers/StudentsController.cs:200)
+  - Description: TryUpdateModel with a property list does not exist in ASP.NET Core.
+  - Remediation: Make Edit async and call await TryUpdateModelAsync(olduserdetail, "", ...) with one expression per listed property.
+- **issue-107** [low/package-compatibility] System.Data.SqlClient.SqlException catches in StudentsController (TSMS_Atp_2_Final_Project/Controllers/StudentsController.cs:114)
+  - Description: SqlException at lines 114 and 219 compiles on .NET 10 only with the System.Data.SqlClient package.
+  - Remediation: Add PackageReference System.Data.SqlClient and keep the catch blocks.
+- **issue-108** [high/system-web] TeachersExamController session guard and Session[] reads (TSMS_Atp_2_Final_Project/Controllers/TeachersExamController.cs:14)
+  - Description: OnActionExecuting with Session[...] (line 16) and (User)Session["CurrentUser"] (lines 24, 44, 506) and Session["Userid"] (lines 73, 536, 564, 567, 622, 639, 650) use the System.Web Session indexer, which ISession lacks.
+  - Remediation: Use a public override OnActionExecuting(ActionExecutingContext context) or the shared session filter and read the user from HttpContext.Session (JSON-deserialised User and GetString("Userid")) and copy the Session["Userid"] value to a local variable before the LINQ lambdas on lines 536, 564, 567, 639 and 650 so EF6 does not have to translate a session read.
+- **issue-109** [medium/mvc-migration] Json(..., JsonRequestBehavior.AllowGet) (TSMS_Atp_2_Final_Project/Controllers/TeachersExamController.cs:107)
+  - Description: JsonRequestBehavior does not exist in ASP.NET Core (lines 107, 132).
+  - Remediation: Return Json(courses) and Json(students) (GET is allowed by default) and keep the PascalCase naming through AddJsonOptions PropertyNamingPolicy = null.
+- **issue-110** [high/mvc-migration] ShowQuestion(FormCollection) with Request.Form[...] reads (TSMS_Atp_2_Final_Project/Controllers/TeachersExamController.cs:609)
+  - Description: System.Web.Mvc.FormCollection and Request.Form[i] converted with Convert.ToInt32 (lines 616-625) do not work in ASP.NET Core, where Request.Form[key] is StringValues.
+  - Remediation: Change the parameter to IFormCollection form and read form["hidden"], form[i.ToString()] and form["QuesId" + i] with int.Parse(form[...].ToString()) into local variables.
+- **issue-111** [high/mvc-migration] AssaignStudent(FormCollection) with Request.Form[...] inside LINQ (TSMS_Atp_2_Final_Project/Controllers/TeachersExamController.cs:721)
+  - Description: FormCollection and Convert.ToInt32(Request.Form["ExamId"]) / Request.Form["stuName"] used inside EF lambdas (lines 730-745) do not work with ASP.NET Core StringValues.
+  - Remediation: Change the parameter to IFormCollection form and read form["ExamId"] and form["stuName"] once into int/string locals before the queries and use the locals in the EF lambdas.
+- **issue-112** [high/mvc-migration] AssaignCourse(FormCollection) with Request.Form[...] inside LINQ (TSMS_Atp_2_Final_Project/Controllers/TeachersExamController.cs:786)
+  - Description: FormCollection and Request.Form["crsName"]/["ExamId"] used inside EF lambdas (lines 796-811) do not work with ASP.NET Core StringValues.
+  - Remediation: Change the parameter to IFormCollection form and read form["crsName"] and form["ExamId"] once into locals before the queries and use the locals in the EF lambdas.
+
+## Dependencies
+- Incompatible: []
+- Upgradeable: [{"groupId": "EntityFramework", "artifactId": "EntityFramework", "currentVersion": "6.1.3"}, {"groupId": "Newtonsoft.Json", "artifactId": "Newtonsoft.Json", "currentVersion": "6.0.8"}, {"groupId": "jQuery", "artifactId": "jQuery", "currentVersion": "3.1.1"}, {"groupId": "jQuery.UI.Combined", "artifactId": "jQuery.UI.Combined", "currentVersion": "1.12.1"}, {"groupId": "bootstrap", "artifactId": "bootstrap", "currentVersion": "3.3.7"}, {"groupId": "bootstrap.less", "artifactId": "bootstrap.less", "currentVersion": "3.3.7"}, {"groupId": "Bootstrap.v3.Datetimepicker", "artifactId": "Bootstrap.v3.Datetimepicker", "currentVersion": "4.17.45"}, {"groupId": "Bootstrap.v3.Datetimepicker.CSS", "artifactId": "Bootstrap.v3.Datetimepicker.CSS", "currentVersion": "4.17.45"}, {"groupId": "Moment.js", "artifactId": "Moment.js", "currentVersion": "2.9.0"}, {"groupId": "Microsoft.AspNet.SignalR.JS", "artifactId": "Microsoft.AspNet.SignalR.JS", "currentVersion": "2.2.1"}]
+- Build tool analysis: "none reported"
+
+## Transformation summary
+- updatesCompleted: 20
+- updatesFailed: 4
+- filesModified: 987
+- successRate: 83
+- description: Migrated the single ASP.NET MVC 5 project to an SDK-style ASP.NET Core MVC project on net10.0 (EF 6.5.1 and System.Data.SqlClient kept, Program.cs replacing Global.asax, RouteConfig, BundleConfig and StartUp, controllers, models and views converted, Content/Scripts/fonts moved to wwwroot, legacy files deleted). The project builds with 0 warnings and 0 errors and now targets net10.0; the repository has no test project, so no tests ran, and the application could not be started past its database warm-up without the tsms database, so pages, login and data access were not run here.
+
+## Changes made
+
+- **Old .NET Framework project replaced by an SDK-style net10.0 web project** (TSMS_Atp_2_Final_Project/TSMS_Atp_2_Final_Project.csproj (Line 1), Critical, mvc-migration)
+  - Impact: The project now builds with dotnet build on net10.0; packages.config (Antlr, WebGrease, Microsoft.AspNet.*, Owin, SignalR, Web.Optimization) is gone and EntityFramework moved to 6.5.1 with System.Data.SqlClient 4.8.6 for the SqlException catches.
+  - Issues: issue-1, issue-2, issue-3, issue-4, issue-5, issue-6, issue-7, issue-9, issue-13, issue-15, issue-16, issue-61, issue-69, issue-83, issue-96, issue-107
+  - Original: `<TargetFrameworkVersion>v4.5</TargetFrameworkVersion> + packages.config (EntityFramework 6.1.3, Microsoft.AspNet.Mvc 5.0.0, Owin ...)`
+  - Fixed: `<Project Sdk="Microsoft.NET.Sdk.Web"> ... <TargetFramework>net10.0</TargetFramework> ... <PackageReference Include="EntityFramework" Version="6.5.1" /> <PackageReference Include="System.Data.SqlClient`
+- **Global.asax, RouteConfig and the database start-up moved into Program.cs** (TSMS_Atp_2_Final_Project/Program.cs (Line 33), Critical, mvc-migration)
+  - Impact: Application_Start work (DBSeeder initializer, warm-up query, default route {controller=Home}/{action=Index}/{id?}) now runs in Program.cs; the .axd ignore route has no meaning in ASP.NET Core.
+  - Issues: issue-24, issue-25, issue-26, issue-29, issue-30
+  - Original: `public class MvcApplication : System.Web.HttpApplication { protected void Application_Start() { Database.SetInitializer(new DBSeeder()); RouteConfig.RegisterRoutes(RouteTable.Routes); ... db.Users.ToL`
+  - Fixed: `Database.SetInitializer(new DBSeeder());`
+- **OWIN startup and empty SignalR mapping removed** (TSMS_Atp_2_Final_Project/Program.cs (Line 1), High, system-web)
+  - Impact: StartUp.cs only called app.MapSignalR() and no hub exists in the code, so nothing replaces it; the Owin and SignalR server packages are not referenced.
+  - Issues: issue-10, issue-11, issue-12, issue-14, issue-27, issue-28
+  - Original: `[assembly: OwinStartup(typeof(TSMS_Atp_2_Final_Project.StartUp))] ... app.MapSignalR();`
+  - Fixed: `var builder = WebApplication.CreateBuilder(args);`
+- **Script and style bundles replaced by plain tags in the old bundle order** (TSMS_Atp_2_Final_Project/Views/Shared/_TSMSLayout.cshtml (Line 5), High, system-web)
+  - Impact: System.Web.Optimization is gone; the layouts list the same files without minification or bundling. The validator.js path was corrected to the real file.
+  - Issues: issue-8, issue-31, issue-32, issue-33, issue-34, issue-35, issue-38, issue-39
+  - Original: `@Scripts.Render("~/bundles/scripts") / @Styles.Render("~/bundles/styles") / BundleTable.EnableOptimizations`
+  - Fixed: `<script src="~/Scripts/Custom_Login.js"></script>`
+- **Connection string read from appsettings.json through a context constructor** (TSMS_Atp_2_Final_Project/Models/Com/Tsms/TsmsDBContext.cs (Line 13), High, data-access)
+  - Impact: TsmsDBContext takes the connection string from ConnectionStrings:TsmsDBContext (same value as Web.config) instead of looking it up by name in Web.config; the context is created once per request through DI.
+  - Issues: issue-17, issue-36
+  - Original: `public TsmsDBContext() : base("TsmsDBContext") { }`
+  - Fixed: `public TsmsDBContext(string nameOrConnectionString) : base(nameOrConnectionString)`
+- **entityFramework config section replaced by a DbConfiguration class** (TSMS_Atp_2_Final_Project/Data/TsmsDbConfiguration.cs (Line 14), High, configuration)
+  - Impact: The LocalDb default connection factory and the System.Data.SqlClient provider services of the old <entityFramework> section are set in code.
+  - Issues: issue-18
+  - Original: `<entityFramework><defaultConnectionFactory type="...LocalDbConnectionFactory">... <provider invariantName="System.Data.SqlClient" type="...SqlProviderServices"/>`
+  - Fixed: `SetDefaultConnectionFactory(new LocalDbConnectionFactory("mssqllocaldb"));`
+- **Views/web.config namespaces moved to _ViewImports.cshtml** (TSMS_Atp_2_Final_Project/Views/_ViewImports.cshtml (Line 1), Medium, mvc-migration)
+  - Impact: Razor namespaces and tag helpers come from _ViewImports; ASP.NET Core never serves .cshtml files directly, so the BlockViewHandler is not needed.
+  - Issues: issue-22, issue-23
+  - Original: `<pages pageBaseType="System.Web.Mvc.WebViewPage"><namespaces><add namespace="System.Web.Mvc" /> ... <add name="BlockViewHandler" .../>`
+  - Fixed: `@using TSMS_Atp_2_Final_Project.Models.Com.Tsms`
+- **Content, Scripts and fonts moved under wwwroot with the same names** (TSMS_Atp_2_Final_Project/Program.cs (Line 46), Medium, project-structure)
+  - Impact: Static files are served by UseStaticFiles at the same URLs (/Content, /Scripts, /fonts), so stored ~/Content/... picture paths still resolve.
+  - Issues: issue-43
+  - Original: `TSMS_Atp_2_Final_Project/Content, Scripts, fonts (served by IIS)`
+  - Fixed: `app.UseStaticFiles();`
+- **Session user read in the views through the session extension** (TSMS_Atp_2_Final_Project/Views/Shared/_Header.cshtml (Line 4), High, system-web)
+  - Impact: Views read the stored UserDetail from the ASP.NET Core session (stored as JSON) instead of Session["userdetail"].
+  - Issues: issue-40, issue-41, issue-42
+  - Original: `UserDetail UserDetail = Session["userdetail"] as UserDetail;`
+  - Fixed: `UserDetail UserDetail = Context.Session.GetObject<UserDetail>("userdetail");`
+- **Entity lists moved from TempData to ViewBag** (TSMS_Atp_2_Final_Project/Controllers/CourseController.cs (Line 36), High, mvc-migration)
+  - Impact: ASP.NET Core TempData cannot hold entity lists or queries; Admin, Batche, Course, Instructor and Students controllers and their Index/Manage views now use ViewBag.
+  - Issues: issue-44, issue-45, issue-46, issue-47, issue-48, issue-59, issue-74, issue-81, issue-94, issue-105
+  - Original: `TempData["batches"] = db.Batches.ToList();`
+  - Fixed: `ViewBag.Batches = db.Batches.ToList();`
+- **Per-controller OnActionExecuting session check replaced by one SessionGuard filter** (TSMS_Atp_2_Final_Project/Filters/SessionGuardAttribute.cs (Line 17), High, system-web)
+  - Impact: Every controller except Home keeps the same rule: continue only when the session has a Userid or a Password, otherwise redirect to Home/Index.
+  - Issues: issue-52, issue-63, issue-70, issue-76, issue-84, issue-85, issue-89, issue-98, issue-99, issue-100, issue-108
+  - Original: `protected override void OnActionExecuting(ActionExecutingContext filterContext) { if (Session["Userid"] != null || Session["Password"] != null) ... else redirect to Home/Index }`
+  - Fixed: `if (session.GetString("Userid") != null || session.GetString("Password") != null)`
+- **Home login writes the session values through ASP.NET Core session and uses the Index view with its layout** (TSMS_Atp_2_Final_Project/Controllers/HomeController.cs (Line 48), High, system-web)
+  - Impact: Same session keys (CurrentUser, Userid, Password, UserDetailid, userdetail); the View(name, master) overload became a Layout assignment in Views/Home/Index.cshtml; Bind(Include) became Bind("...").
+  - Issues: issue-49, issue-50, issue-51
+  - Original: `Session["CurrentUser"] = CurrentUser; return View("Index", "_TSMSLayout", user);`
+  - Fixed: `HttpContext.Session.SetObject("CurrentUser", CurrentUser);`
+- **Bind(Include=...) and HttpPostedFileBase replaced by Bind("...") and IFormFile** (TSMS_Atp_2_Final_Project/Controllers/AdminController.cs (Line 137), High, mvc-migration)
+  - Impact: Create/Edit actions of Admin, Admins, Course, Instructor, Students (uploads: IFormFile, Length, CopyTo a FileStream) and Batche, Finance (Bind only) keep the same form field names.
+  - Issues: issue-53, issue-54, issue-55, issue-56, issue-64, issue-65, issue-71, issue-72, issue-77, issue-78, issue-86, issue-87, issue-90, issue-91, issue-101, issue-102
+  - Original: `public ActionResult Add([Bind(Include = "heading,pic_path,adding_date,body")] Vendor newvendor, HttpPostedFileBase pic_path)`
+  - Fixed: `public ActionResult Add([Bind("heading,pic_path,adding_date,body")] Vendor newvendor, IFormFile pic_path)`
+- **Server.MapPath and Request.MapPath replaced by an IWebHostEnvironment helper** (TSMS_Atp_2_Final_Project/Controllers/AdminController.cs (Line 176), High, system-web)
+  - Impact: MapPath("~/...") now maps into wwwroot through IWebHostEnvironment.WebRootPath, so uploads and deletes hit the same relative locations; stored pic_path values are unchanged.
+  - Issues: issue-57, issue-66, issue-79, issue-92, issue-103
+  - Original: `System.IO.Path.Combine(Server.MapPath("~/Content/img/tsms/vendor/"), pic)`
+  - Fixed: `System.IO.Path.Combine(_env.MapPath("~/Content/img/tsms/vendor/"), pic)`
+- **HttpStatusCodeResult, HttpNotFound and System.Web usings replaced** (TSMS_Atp_2_Final_Project/Controllers/AdminController.cs (Line 70), Medium, mvc-migration)
+  - Impact: Same status codes (400, 404, 502) through BadRequest(), NotFound() and StatusCode(502); the unused System.Web.Caching using is removed.
+  - Issues: issue-58, issue-62, issue-67, issue-73, issue-80, issue-88, issue-93, issue-104
+  - Original: `return new HttpStatusCodeResult(HttpStatusCode.BadRequest);`
+  - Fixed: `return BadRequest();`
+- **TryUpdateModel(model, string[]) replaced by TryUpdateModelAsync** (TSMS_Atp_2_Final_Project/Controllers/AdminController.cs (Line 122), Medium, mvc-migration)
+  - Impact: The Edit/ChangePassword/EditUserProfile actions of Admin, Admins, Course, Instructor and Students are async and update the same property list.
+  - Issues: issue-60, issue-68, issue-82, issue-95, issue-106
+  - Original: `TryUpdateModel(olduser, new string[] { "password" });`
+  - Fixed: `await TryUpdateModelAsync(olduser, "", u => u.password);`
+- **Json actions of Batche and TeachersExam migrated; JSON shape kept** (TSMS_Atp_2_Final_Project/Controllers/BatcheController.cs (Line 43), Medium, mvc-migration)
+  - Impact: Getdata and UserDetailsAsUserId stay POST-only, read the JSON request body with [FromBody] (the client posts application/json), and return the same property names; the entity is projected to break the navigation cycle and the dates keep the "/Date(ms)/" format MyCustomFile.js parses. TeachersExam GET JSON actions return Json(x).
+  - Issues: issue-75, issue-109
+  - Original: `return Json(UserDetails, JsonRequestBehavior.DenyGet);`
+  - Fixed: `public JsonResult UserDetailsAsUserId([FromBody] UserDetailsRequest request)`
+- **Response.Write debug output removed from Instructor Details** (TSMS_Atp_2_Final_Project/Controllers/InstructorController.cs (Line 42), Medium, system-web)
+  - Impact: The debug line that wrote "id name" in front of the page HTML is gone, as the analysis recommended.
+  - Issues: issue-97
+  - Original: `Response.Write(id+" "+name);`
+  - Fixed: `public ActionResult Details( int id = 0, string name = null)`
+- **FormCollection, Request.Form and Session reads inside LINQ moved to locals** (TSMS_Atp_2_Final_Project/Controllers/TeachersExamController.cs (Line 626), High, mvc-migration)
+  - Impact: ShowQuestion, AssaignStudent and AssaignCourse take IFormCollection; form values and the session user id are read into locals before the EF6 queries use them.
+  - Issues: issue-110, issue-111, issue-112
+  - Original: `p.StudentID == Request.Form["stuName"] && p.ExamID == Convert.ToInt32(Request.Form["ExamId"])`
+  - Fixed: `int examId = Convert.ToInt32((string)form["hidden"]);`
+- **MyCustomFunctions: Controller base class and System.Web types replaced** (TSMS_Atp_2_Final_Project/Models/Com/Tsms/MyCustomFunctions.cs (Line 13), High, mvc-migration)
+  - Impact: The upload/select-list helper is a static class on IFormFile and Microsoft.AspNetCore.Mvc.Rendering.SelectListItem.
+  - Issues: issue-37
+  - Original: `public class MyCustomFunctions : Controller { ... HttpPostedFileBase file ...`
+  - Fixed: `public static class MyCustomFunctions`
+
+## Changes not made
+
+- **Needs its environment: System.ArgumentException: The argument 'nameOrConnectionString' cannot be null, empty or contain only white space.** (TSMS_Atp_2_Final_Project/Program.cs, Medium, runtime)
+  - Reason: Needs its environment: the built application was started from a throwaway copy with the connection string emptied and stopped at once in Program.cs line 36 (the Application_Start warm-up db.Users.ToList(), kept from Global.asax) with "System.ArgumentException: The argument nameOrConnectionString cannot be null, empty or contain only white space", which comes from the emptied value; no page answered (GET / and GET /Home/Index returned no response). No tests exist in the repository, so 0 tests ran, 0 passed, 0 failed. Nothing showed a type that cannot load or a service the container cannot build before that point (the DI container resolved the context factory), but the start could not show any page, the login, the session guard, the EF6 DBSeeder initializer or any page that reads data. It ran on the installed .NET runtime of this machine (DOTNET_ROLL_FORWARD=Major).
+  - Suggested approach: Start the application against the tsms SQL Server database (appsettings.json ConnectionStrings:TsmsDBContext) and walk through login, the Admin, Batche, Course, Instructor, Students and exam pages.
+  - Issues: none
+- **Not needed: system.web compilation, httpRuntime, appSettings and assemblyBinding of Web.config** (TSMS_Atp_2_Final_Project/appsettings.json, Low, configuration)
+  - Reason: Not needed: the system.web compilation/httpRuntime settings, the System.Web.WebPages appSettings keys and the WebGrease assemblyBinding redirect have no effect on ASP.NET Core and nothing in the code reads them, so nothing was carried to appsettings.json. Web.config was deleted after its connection string was moved.
+  - Suggested approach: None; Kestrel limits (for example MaxRequestBodySize) can be set in Program.cs if the old 4 MB httpRuntime default must be enforced.
+  - Issues: issue-19, issue-20, issue-21
+- **Not done: connection string with the sa login stays in appsettings.json** (TSMS_Atp_2_Final_Project/appsettings.json, Medium, security)
+  - Reason: The connection string was moved unchanged from Web.config (same server, database and sa login) so the application keeps its own database; the credential is therefore stored in a settings file as before.
+  - Suggested approach: Move ConnectionStrings:TsmsDBContext to user secrets or an environment variable (ConnectionStrings__TsmsDBContext) and use a least-privilege login.
+  - Issues: none
+- **Not done: _ExamLayout.cshtml references ~/Style and ~/Script files that are not in the project** (TSMS_Atp_2_Final_Project/Views/Shared/_ExamLayout.cshtml, Low, project-structure)
+  - Reason: The layout (used by three TeachersExam views) links jquery and bootstrap files under /Style and /Script that did not exist in the old project either, and it has a required "Html" section; it was left as it was.
+  - Suggested approach: Point the layout at the files under /Content and /Scripts or add the missing files.
+  - Issues: none
+
+## Files changed
+- Added: TSMS_Atp_2_Final_Project/Program.cs, appsettings.json, Data/TsmsDbConfiguration.cs, Data/TsmsDbContextFactory.cs, Extensions/SessionExtensions.cs, Extensions/WebRootExtensions.cs, Filters/SessionGuardAttribute.cs, Views/_ViewImports.cshtml, M-UPGRADE.md
+- Rewritten: TSMS_Atp_2_Final_Project/TSMS_Atp_2_Final_Project.csproj (SDK-style, net10.0)
+- Modified: all 12 controllers, all model files (System.Web usings, TsmsDBContext, MyCustomFunctions), Views/Home/Index.cshtml, Views/Shared/_Layout.cshtml, _TSMSLayout.cshtml, _Header.cshtml, Views/Admin/Manage.cshtml, Views/Batche/Index.cshtml, Views/Course/Index.cshtml, Views/Instructor/Index.cshtml, Views/Students/Index.cshtml
+- Moved: Content/, Scripts/, fonts/ to TSMS_Atp_2_Final_Project/wwwroot/
+- Deleted: Global.asax, Global.asax.cs, Web.config, Web.Debug.config, Web.Release.config, Views/web.config, packages.config, App_Start/ (BundleConfig.cs, RouteConfig.cs), StartUp.cs, Properties/AssemblyInfo.cs, TSMS_Atp_2_Final_Project.csproj.user, the committed old bin/ and obj/ outputs and the repository-root packages/ folder
+
+## Build, tests and target
+- compile_code: dotnet build TSMS_Atp_2_Final_Project/TSMS_Atp_2_Final_Project.csproj compiles the C# and the Razor views: 0 warnings, 0 errors. Nothing was left out of the compile.
+- Tests: the repository has no test project, so no tests ran (0 run, 0 passed, 0 failed).
+- Target check: check_target answered that the project holds net10.0.
+- Start check: the application was started from a throwaway copy with the connection string emptied; it stopped in the Program.cs warm-up query because the connection string was empty (needs its environment). No page answered, so pages, login and data access were not run here.
+
+## After the upgrade
+
+- Replacement APIs: Global.asax/RouteConfig/StartUp -> Program.cs; System.Web.Mvc -> Microsoft.AspNetCore.Mvc; HttpPostedFileBase -> IFormFile; Server.MapPath -> IWebHostEnvironment.WebRootPath (Extensions/WebRootExtensions.cs); Session[...] -> ISession with JSON helpers (Extensions/SessionExtensions.cs); per-controller OnActionExecuting -> [SessionGuard] filter; TryUpdateModel -> TryUpdateModelAsync; FormCollection -> IFormCollection; System.Web.Optimization bundles -> plain script/link tags; <entityFramework> section -> Data/TsmsDbConfiguration.cs.
+- Run the application against the tsms SQL Server database and walk through login, the Admin, Admins, Batche, Course, Instructor, Students, Finance, Exam, TeachersExam and StudentExam pages; this was not possible here.
+- Move ConnectionStrings:TsmsDBContext (sa login) from appsettings.json to user secrets or an environment variable, and use a least-privilege SQL login.
+- DBSeeder (DropCreateDatabaseIfModelChanges) and the Application_Start warm-up query were kept as they were, so the database is dropped and re-created whenever the model changes, and the application does not start without a reachable database.
+- Sign-in is unchanged (plain-text password comparison and Session["Userid"]/["Password"] keys); the session now lives in ASP.NET Core in-memory session, so it is lost on restart and not shared between servers. Use a distributed cache for several servers.
+- The session stores the User and UserDetail entities as JSON (the User entity includes the password field, as before); consider storing only the ids.
+- JSON actions of BatcheController now read an application/json body ([FromBody]) and write PascalCase names; dates in UserDetailsAsUserId keep the "/Date(ms)/" format. Other JSON written by ASP.NET Core uses ISO dates.
+- Bundles are replaced by individual files without minification; add a bundler such as LigerShark.WebOptimizer if bundling is wanted. The validator.js path was corrected to Content/js/plugins/validator/validator.js and the missing favicon link (Content/img/tsms/financial-literacy.gif) was removed from both layouts.
+- Entity lists that used TempData (Admin/Manage, Batche/Index, Course/Index, Instructor/Index, Students/Index) now use ViewBag; TempData keeps only simple strings.
+- Static files are served from wwwroot with case-sensitive matching on Linux hosts; keep the casing of Content, Scripts and fonts paths. The SignalR client scripts remain in wwwroot/Scripts but no hub exists.
+- Uploads are checked against 5 MB in the code; Kestrel allows about 30 MB per request by default and IIS may need its own limit.
+- Add automated tests: the repository has no test project.

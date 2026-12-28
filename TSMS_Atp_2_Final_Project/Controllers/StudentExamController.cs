@@ -1,32 +1,39 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Web;
-using System.Web.Mvc;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Mvc.Rendering;
+using TSMS_Atp_2_Final_Project.Data;
+using TSMS_Atp_2_Final_Project.Extensions;
+using TSMS_Atp_2_Final_Project.Filters;
 using TSMS_Atp_2_Final_Project.Models.Com.Tsms;
 
 namespace TSMS_Atp_2_Final_Project.Controllers
 {
+    [SessionGuard]
     public class StudentExamController : Controller
     {
-        // GET: StudentExam
-        protected override void OnActionExecuting(ActionExecutingContext filterContext)
+        private readonly TsmsDbContextFactory _dbFactory;
+
+        public StudentExamController(TsmsDbContextFactory dbFactory)
         {
-            if (Session["Userid"] != null || Session["Password"] != null)
-                base.OnActionExecuting(filterContext);
-            else
-                filterContext.Result = RedirectToAction("Index", "Home");
+            _dbFactory = dbFactory;
         }
+
+        // GET: StudentExam
         
         [HttpGet]
         public ActionResult Index()
         {
-            User CurrentUser = (User)Session["CurrentUser"];   
+            User CurrentUser = HttpContext.Session.GetObject<User>("CurrentUser");   
            // Session["Userid"] = "13-25519-2";
             //Session["Level"] = "student";
            //   if ((string)Session["Level"] == "student")
                 //{
-                    using (TsmsDBContext context = new TsmsDBContext())
+                    using (TsmsDBContext context = _dbFactory.Create())
                     {
                         List<ExamAssign> assign = context.ExamAssigns.Where(p => p.StudentID ==CurrentUser.UserId.ToString() ).ToList();
                         return View(assign);
@@ -46,11 +53,11 @@ namespace TSMS_Atp_2_Final_Project.Controllers
         [HttpGet]
         public ActionResult ExamDetail(int id)
         {
-            if ((string)Session["Userid"] != null && (string)Session["Level"] != null)
+            if (HttpContext.Session.GetString("Userid") != null && HttpContext.Session.GetString("Level") != null)
             {
-                if ((string)Session["Level"] == "student")
+                if (HttpContext.Session.GetString("Level") == "student")
                 {
-                    using (TsmsDBContext context = new TsmsDBContext())
+                    using (TsmsDBContext context = _dbFactory.Create())
                     {
                         Exam exam = context.Exams.SingleOrDefault(EId => EId.Id == id);
                         ViewBag.QuestionMakerName = context.UserDetails.Where(p => p.UserId == exam.QuestionMaker).Select(y => y.fullname);

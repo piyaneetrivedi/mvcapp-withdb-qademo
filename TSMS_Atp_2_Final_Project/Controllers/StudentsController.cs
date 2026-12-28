@@ -1,31 +1,39 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using System.Data;
 using System.Data.Entity;
 using System.IO;
 using System.Linq;
 using System.Net;
-using System.Web;
-using System.Web.Mvc;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Mvc.Rendering;
+using TSMS_Atp_2_Final_Project.Data;
+using TSMS_Atp_2_Final_Project.Extensions;
+using TSMS_Atp_2_Final_Project.Filters;
 using TSMS_Atp_2_Final_Project.Models.Com.Tsms;
 
 namespace TSMS_Atp_2_Final_Project.Controllers
 {
+    [SessionGuard]
     public class StudentsController : Controller
     {
-        private TsmsDBContext db = new TsmsDBContext();
+        private readonly TsmsDBContext db;
+        private readonly IWebHostEnvironment _env;
 
-        protected override void OnActionExecuting(ActionExecutingContext filterContext)
+        public StudentsController(TsmsDBContext db, IWebHostEnvironment env)
         {
-            if (Session["Userid"] != null || Session["Password"] != null)
-                base.OnActionExecuting(filterContext);
-            else
-                filterContext.Result = RedirectToAction("Index", "Home");
+            this.db = db;
+            _env = env;
         }
+
 
         public ActionResult Index()
         {
-            TempData["studentassignbatches"] = db.Studentassignbatches.ToList();
+            ViewBag.StudentAssignBatches = db.Studentassignbatches.ToList();
             var userdetails = db.UserDetails.Where(x => x.User.level == "student").Include(x => x.User);
             return View(userdetails.ToList());
         }
@@ -34,14 +42,14 @@ namespace TSMS_Atp_2_Final_Project.Controllers
         {
             if (id == null)
             {
-                return new HttpStatusCodeResult(HttpStatusCode.BadRequest);
+                return BadRequest();
             }
 
             UserDetail userdetail = db.UserDetails.Find(id);
 
             if (userdetail == null)
             {
-                return HttpNotFound();
+                return NotFound();
             }
 
             ViewBag.user_active = MyCustomFunctions.UserActivity();
@@ -56,10 +64,17 @@ namespace TSMS_Atp_2_Final_Project.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public ActionResult Create([Bind(Include = "fullname,first_name,last_name,pic_path,company_name,city,phone_number,email,zip_code,nationality,sex,religion,blood_group,dob,user_activation_date")] UserDetail userdetail, HttpPostedFileBase pic_path)
+        public ActionResult Create([Bind("fullname,first_name,last_name,pic_path,company_name,city,phone_number,email,zip_code,nationality,sex,religion,blood_group,dob,user_activation_date")] UserDetail userdetail, IFormFile pic_path)
         {
             ///create a student so level is student.....
             var SupportFileType = new[] { "image/gif", "image/x-png", "image/jpeg", "image/png" };
+
+            if (pic_path != null)
+            {
+                // The uploaded file shares its field name with the string property pic_path;
+                // the file satisfies the property's [Required] check.
+                ModelState.Remove("pic_path");
+            }
 
             if (ModelState.IsValid)
             {
@@ -68,7 +83,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
                     ModelState.AddModelError("pic_path", "Invalid File Type!");
                     return View(userdetail);
                 }
-                else if (pic_path.ContentLength > (5 * 1024 * 1024))
+                else if (pic_path.Length > (5 * 1024 * 1024))
                 {
                     ModelState.AddModelError("pic_path", "Max File Size Is 5 MB!");
                     return View(userdetail);
@@ -107,18 +122,18 @@ namespace TSMS_Atp_2_Final_Project.Controllers
                     db.SaveChanges();
                     if (pic_path != null)
                     {
-                        string path = System.IO.Path.Combine(Server.MapPath("~/Content/img/tsms/student/"), pic);
-                        pic_path.SaveAs(path);
+                        string path = System.IO.Path.Combine(_env.MapPath("~/Content/img/tsms/student/"), pic);
+                        using (var stream = new FileStream(path, FileMode.Create)) { pic_path.CopyTo(stream); }
                     }
                 }
                 catch(System.Data.SqlClient.SqlException e)
                 {
-                    ModelState.AddModelError(null, e.ToString());
+                    ModelState.AddModelError(string.Empty, e.ToString());
                     return View(userdetail);
                 }
                 catch (System.Data.Entity.Infrastructure.DbUpdateException e)
                 {
-                    ModelState.AddModelError(null, e.ToString());
+                    ModelState.AddModelError(string.Empty, e.ToString());
                     return View(userdetail);
                 }
                 return RedirectToAction("Index");
@@ -132,14 +147,14 @@ namespace TSMS_Atp_2_Final_Project.Controllers
         {
             if (id == null)
             {
-                return new HttpStatusCodeResult(HttpStatusCode.BadRequest);
+                return BadRequest();
             }
 
             UserDetail userdetail = db.UserDetails.Find(id);
 
             if (userdetail == null)
             {
-                return HttpNotFound();
+                return NotFound();
             }
 
             ViewBag.user_active = MyCustomFunctions.UserActivity();
@@ -149,14 +164,14 @@ namespace TSMS_Atp_2_Final_Project.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public ActionResult Edit([Bind(Include = "id,Modifyedpic_path,fullname,first_name,last_name,pic_path,company_name,city,phone_number,email,zip_code,nationality,sex,religion,blood_group,dob,user_deactivation_date,user_active")] UserDetail userdetail, HttpPostedFileBase Modifyedpic_path)
+        public async Task<ActionResult> Edit([Bind("id,Modifyedpic_path,fullname,first_name,last_name,pic_path,company_name,city,phone_number,email,zip_code,nationality,sex,religion,blood_group,dob,user_deactivation_date,user_active")] UserDetail userdetail, IFormFile Modifyedpic_path)
         {
             string pic = null;
             var SupportFileType = new[] { "image/gif", "image/x-png", "image/jpeg", "image/png" };
 
             //find old userdetails//
             UserDetail olduserdetail = db.UserDetails.SingleOrDefault(m => m.id == userdetail.id);
-            string oldPath = Request.MapPath(olduserdetail.pic_path);
+            string oldPath = _env.MapPath(olduserdetail.pic_path);
 
             if (Modifyedpic_path != null)
             {
@@ -167,7 +182,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
                     ViewBag.UserId = new SelectList(db.Users, "UserId", "password", userdetail.UserId);
                     return View(userdetail);
                 }
-                else if (Modifyedpic_path.ContentLength > (5 * 1024 * 1024))
+                else if (Modifyedpic_path.Length > (5 * 1024 * 1024))
                 {
                     ModelState.AddModelError("pic_path", "Max File Size Is 5 MB!");
                     ViewBag.user_active = MyCustomFunctions.UserActivity();
@@ -197,7 +212,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             }
             else
             {
-                TryUpdateModel(olduserdetail, new string[] { "fullname", "first_name", "last_name", "pic_path", "company_name", "city", "phone_number", "email", "zip_code", "nationality", "sex", "religion", "blood_group", "dob", "user_deactivation_date", "user_active" });
+                await TryUpdateModelAsync(olduserdetail, "", x => x.fullname, x => x.first_name, x => x.last_name, x => x.pic_path, x => x.company_name, x => x.city, x => x.phone_number, x => x.email, x => x.zip_code, x => x.nationality, x => x.sex, x => x.religion, x => x.blood_group, x => x.dob, x => x.user_deactivation_date, x => x.user_active);
             }
 
             if (ModelState.IsValid)
@@ -211,19 +226,19 @@ namespace TSMS_Atp_2_Final_Project.Controllers
                         {
                             System.IO.File.Delete(oldPath);
                         }
-                        string path = Path.Combine(Server.MapPath("~/Content/img/tsms/student/"), pic);
-                        Modifyedpic_path.SaveAs(path);
+                        string path = Path.Combine(_env.MapPath("~/Content/img/tsms/student/"), pic);
+                        using (var stream = new FileStream(path, FileMode.Create)) { Modifyedpic_path.CopyTo(stream); }
                     }
                     return RedirectToAction("Index");
                 }
                 catch(System.Data.SqlClient.SqlException ex)
                 {
-                    ModelState.AddModelError(null, ex.ToString());
+                    ModelState.AddModelError(string.Empty, ex.ToString());
                     return View(userdetail);
                 }
                 catch (System.Data.Entity.Infrastructure.DbUpdateException ex)
                 {
-                    ModelState.AddModelError(null, ex.ToString());
+                    ModelState.AddModelError(string.Empty, ex.ToString());
                     return View(userdetail);
                 }
             }
@@ -237,14 +252,14 @@ namespace TSMS_Atp_2_Final_Project.Controllers
         {
             if (id == null)
             {
-                return new HttpStatusCodeResult(HttpStatusCode.BadRequest);
+                return BadRequest();
             }
 
             UserDetail userdetail = db.UserDetails.Find(id);
 
             if (userdetail == null)
             {
-                return HttpNotFound();
+                return NotFound();
             }
 
             return View(userdetail);
@@ -258,21 +273,13 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             db.UserDetails.Remove(userdetail);
             if (db.SaveChanges() > 0)
             {
-                if (System.IO.File.Exists(Request.MapPath(userdetail.pic_path)))
+                if (System.IO.File.Exists(_env.MapPath(userdetail.pic_path)))
                 {
-                    System.IO.File.Delete(Request.MapPath(userdetail.pic_path));
+                    System.IO.File.Delete(_env.MapPath(userdetail.pic_path));
                 }
             }
             return RedirectToAction("Index");
         }
 
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                db.Dispose();
-            }
-            base.Dispose(disposing);
-        }
     }
 }

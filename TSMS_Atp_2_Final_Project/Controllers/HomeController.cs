@@ -1,8 +1,14 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Web;
-using System.Web.Mvc;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Mvc.Rendering;
+using TSMS_Atp_2_Final_Project.Data;
+using TSMS_Atp_2_Final_Project.Extensions;
+using TSMS_Atp_2_Final_Project.Filters;
 using System.Data.Entity;
 using TSMS_Atp_2_Final_Project.Models.Com.Tsms;
 using System.ComponentModel.DataAnnotations;
@@ -11,22 +17,27 @@ namespace TSMS_Atp_2_Final_Project.Controllers
 {
     public class HomeController : Controller
     {
-        private TsmsDBContext db = new TsmsDBContext();
+        private readonly TsmsDBContext db;
+
+        public HomeController(TsmsDBContext db)
+        {
+            this.db = db;
+        }
 
         [HttpGet]
         public ActionResult Index()
         {
-            return View("Index", "_TSMSLayout");
+            return View("Index");
         }
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public ActionResult Index([Bind(Include = "UserId,password")] User user)
+        public ActionResult Index([Bind("UserId,password")] User user)
         {
             if (string.IsNullOrEmpty(user.UserId) || string.IsNullOrEmpty(user.password))
             {
                 ViewBag.Message = null;
-                return View("Index", "_TSMSLayout", user);
+                return View("Index", user);
             }
             else
             {
@@ -34,28 +45,28 @@ namespace TSMS_Atp_2_Final_Project.Controllers
 
                 if (CurrentUser != null)
                 {
-                    Session["CurrentUser"] = CurrentUser;
-                    Session["Userid"] = CurrentUser.UserId;
-                    Session["Password"] = CurrentUser.password;
+                    HttpContext.Session.SetObject("CurrentUser", CurrentUser);
+                    HttpContext.Session.SetString("Userid", CurrentUser.UserId);
+                    HttpContext.Session.SetString("Password", CurrentUser.password);
                     if (new string[] { "admin", "Admin" }.Contains(CurrentUser.level))
                     {
                         UserDetail userdetail = db.UserDetails.SingleOrDefault(c => c.UserId == CurrentUser.UserId);
-                        Session["UserDetailid"] = userdetail.id;
+                        HttpContext.Session.SetInt32("UserDetailid", userdetail.id);
                         return this.RedirectToAction("Index", "Admin");
 
                     }
                     else
                     {
                         UserDetail userdetail = db.UserDetails.SingleOrDefault(c => c.UserId == CurrentUser.UserId);
-                        Session["userdetail"] = userdetail;
-                        Session["UserDetailid"] = userdetail.id;
+                        HttpContext.Session.SetObject("userdetail", userdetail);
+                        HttpContext.Session.SetInt32("UserDetailid", userdetail.id);
                         return this.RedirectToAction("Index", "Student");
                     }
                 }
                 else
                 {
                     ViewBag.Message = "Invalid UserId Or Password!";
-                    return View("Index", "_TSMSLayout", user);
+                    return View("Index", user);
                 }
             }
         }

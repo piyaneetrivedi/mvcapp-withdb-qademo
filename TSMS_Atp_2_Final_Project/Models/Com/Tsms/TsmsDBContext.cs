@@ -1,14 +1,19 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data.Entity;
 using System.Data.Entity.ModelConfiguration.Conventions;
 using System.Linq;
-using System.Web;
+using TSMS_Atp_2_Final_Project.Data;
 
 namespace TSMS_Atp_2_Final_Project.Models.Com.Tsms
 {
+    [DbConfigurationType(typeof(TsmsDbConfiguration))]
     public class TsmsDBContext : DbContext
     {
+        public TsmsDBContext(string nameOrConnectionString) : base(nameOrConnectionString)
+        {
+        }
+
         public DbSet<User> Users { get; set; }
         public DbSet<UserDetail> UserDetails { get; set; }
         public DbSet<Vendor> Vendors { get; set; }

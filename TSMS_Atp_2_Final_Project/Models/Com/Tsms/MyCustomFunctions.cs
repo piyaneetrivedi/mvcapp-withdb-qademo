@@ -1,19 +1,18 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Web;
-using System.Web.Mvc;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.Rendering;
 using TSMS_Atp_2_Final_Project.Models.Com.Tsms;
 using System.Net;
-using System.Web.Caching;
 using System.Dynamic;
 using System.IO;
 
 namespace TSMS_Atp_2_Final_Project.Models.Com.Tsms
 {
-    public class MyCustomFunctions : Controller
+    public static class MyCustomFunctions
     {
-        internal static string ValidateFile(HttpPostedFileBase file, string foldertosave, string [] minetypevalidation, int filesize)
+        internal static string ValidateFile(IFormFile file, string foldertosave, string [] minetypevalidation, int filesize)
         {
             string CreateNewPath = null;
             if (file != null)
@@ -24,7 +23,7 @@ namespace TSMS_Atp_2_Final_Project.Models.Com.Tsms
                 {
                     return "Invalid File Type!";
                 }
-                else if (file.ContentLength > (filesize * 1024*1024))
+                else if (file.Length > (filesize * 1024*1024))
                 {
                     return "Max File Size Is 5 MB!";
                 }

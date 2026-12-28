@@ -1,31 +1,38 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Web;
-using System.Web.Mvc;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Mvc.Rendering;
+using TSMS_Atp_2_Final_Project.Data;
+using TSMS_Atp_2_Final_Project.Extensions;
+using TSMS_Atp_2_Final_Project.Filters;
 using TSMS_Atp_2_Final_Project.Models.Com.Tsms;
 
 namespace TSMS_Atp_2_Final_Project.Controllers
 {
+    [SessionGuard]
     public class TeachersExamController : Controller
     {
+        private readonly TsmsDbContextFactory _dbFactory;
+
+        public TeachersExamController(TsmsDbContextFactory dbFactory)
+        {
+            _dbFactory = dbFactory;
+        }
+
         // GET: TeachersExam
 
-        protected override void OnActionExecuting(ActionExecutingContext filterContext)
-        {
-            if (Session["Userid"] != null || Session["Password"] != null)
-                base.OnActionExecuting(filterContext);
-            else
-                filterContext.Result = RedirectToAction("Index", "Home");
-        }
 
         public ActionResult Index()
         {
-            User CurrentUser = (User)Session["CurrentUser"];
+            User CurrentUser = HttpContext.Session.GetObject<User>("CurrentUser");
 
             if (CurrentUser.level == "admin")
             {
-                using (TsmsDBContext context = new TsmsDBContext())
+                using (TsmsDBContext context = _dbFactory.Create())
                 {
                     string user = CurrentUser.UserId.ToString();
                     List<Exam> exam = context.Exams.Where(p => p.QuestionMaker == user).ToList();
@@ -41,7 +48,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
         [HttpGet]
         public ActionResult CreateExam()
         {
-            User CurrentUser = (User)Session["CurrentUser"];
+            User CurrentUser = HttpContext.Session.GetObject<User>("CurrentUser");
             //if (Session["Userid"] != null && Session["Level"] != null)
             //{
             //    if ((string)Session["Level"] == "admin")
@@ -68,9 +75,9 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             //    {
                     //if (ModelState.IsValid)
                     //{
-                       using (TsmsDBContext context = new TsmsDBContext())
+                       using (TsmsDBContext context = _dbFactory.Create())
                         {
-                            exam.QuestionMaker = (string)Session["Userid"];
+                            exam.QuestionMaker = HttpContext.Session.GetString("Userid");
                             exam.TotalQues = 0;
                             context.Exams.Add(exam);
                             context.SaveChanges();
@@ -100,11 +107,11 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             //{
             //    if ((string)Session["Level"] == "admin")
             //    {
-                    using (TsmsDBContext context = new TsmsDBContext())
+                    using (TsmsDBContext context = _dbFactory.Create())
                     {
                         List<string> courses = context.Courses.Where(x => x.name.Contains(term)).
                             Select(y => y.name).ToList();
-                        return Json(courses, JsonRequestBehavior.AllowGet);
+                        return Json(courses);
                     }
 
             //    }
@@ -125,11 +132,11 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             //{
             //    if ((string)Session["Level"] == "admin")
             //    {
-                    using (TsmsDBContext context = new TsmsDBContext())
+                    using (TsmsDBContext context = _dbFactory.Create())
                     {
                         List<string> students = context.Users.Where(x => x.UserId.StartsWith(term)).
                             Select(y => y.UserId).ToList();
-                        return Json(students, JsonRequestBehavior.AllowGet);
+                        return Json(students);
                     }
 
             //    }
@@ -151,7 +158,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             //{
             //    if ((string)Session["Level"] == "admin")
             //    {
-                    using (TsmsDBContext context = new TsmsDBContext())
+                    using (TsmsDBContext context = _dbFactory.Create())
                     {
                         Exam exam = context.Exams.SingleOrDefault(p => p.Id == id);
                         return View(exam);
@@ -174,7 +181,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             //{
             //    if ((string)Session["Level"] == "admin")
             //    {
-                    using (TsmsDBContext context = new TsmsDBContext())
+                    using (TsmsDBContext context = _dbFactory.Create())
                     {
                         context.Exams.Attach(exam);
                         var entry = context.Entry(exam);
@@ -208,7 +215,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             //{
             //    if ((string)Session["Level"] == "admin")
             //    {
-                    using (TsmsDBContext context = new TsmsDBContext())
+                    using (TsmsDBContext context = _dbFactory.Create())
                     {
                         Exam exam = context.Exams.SingleOrDefault(EId => EId.Id == id);
                         ViewBag.QuestionMakerName = context.UserDetails.Where(p => p.UserId == exam.QuestionMaker).Select(y => y.fullname);
@@ -232,7 +239,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             //{
             //    if ((string)Session["Level"] == "admin")
             //    {
-                    using (TsmsDBContext context = new TsmsDBContext())
+                    using (TsmsDBContext context = _dbFactory.Create())
                     {
                         Exam exam = context.Exams.SingleOrDefault(EId => EId.Id == id);
                         ViewBag.QuestionMakerName = context.UserDetails.Where(p => p.UserId == exam.QuestionMaker).Select(y => y.fullname);
@@ -258,7 +265,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             //{
             //    if ((string)Session["Level"] == "admin")
             //    {
-                    using (TsmsDBContext context = new TsmsDBContext())
+                    using (TsmsDBContext context = _dbFactory.Create())
                     {
                         Exam exam = context.Exams.SingleOrDefault(EId => EId.Id == id);
                         context.Exams.Attach(exam);
@@ -285,7 +292,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             //{
             //    if ((string)Session["Level"] == "admin")
             //    {
-                    using (TsmsDBContext context = new TsmsDBContext())
+                    using (TsmsDBContext context = _dbFactory.Create())
                     {
                         Exam exam = context.Exams.SingleOrDefault(EId => EId.Id == id);
                         //if (exam.QuestionMaker == (string)Session["Userid"])
@@ -322,7 +329,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             //{
             //    if ((string)Session["Level"] == "admin")
             //    {
-                    using (TsmsDBContext context = new TsmsDBContext())
+                    using (TsmsDBContext context = _dbFactory.Create())
                     {
                         Exam exam = context.Exams.SingleOrDefault(EId => EId.Id == id);
                        // if (exam.QuestionMaker == (string)Session["Userid"])
@@ -358,7 +365,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             //{
             //    if ((string)Session["Level"] == "admin")
             //    {
-                    using (TsmsDBContext context = new TsmsDBContext())
+                    using (TsmsDBContext context = _dbFactory.Create())
                     {
                         Exam exam = context.Exams.SingleOrDefault(EId => EId.Id == question.ExamID);
                         exam.TotalQues = (int)exam.TotalQues+1;
@@ -393,7 +400,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             //{
             //    if ((string)Session["Level"] == "admin")
             //    {
-                    using (TsmsDBContext context = new TsmsDBContext())
+                    using (TsmsDBContext context = _dbFactory.Create())
                     {
                         Question ques = context.Questions.SingleOrDefault(p => p.Id == id);
                         return View(ques);
@@ -417,7 +424,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             //{
             //    if ((string)Session["Level"] == "admin")
             //    {
-                    using (TsmsDBContext context = new TsmsDBContext())
+                    using (TsmsDBContext context = _dbFactory.Create())
                     {
                         context.Questions.Attach(ques);
                         var entry = context.Entry(ques);
@@ -450,7 +457,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             //{
             //    if ((string)Session["Level"] == "admin")
             //    {
-                    using (TsmsDBContext context = new TsmsDBContext())
+                    using (TsmsDBContext context = _dbFactory.Create())
                     {
                         Exam exam = context.Exams.SingleOrDefault(EId => EId.Id == id);
                         Question ques = context.Questions.SingleOrDefault(p => p.ExamID == id && p.QuestionNumber == exam.TotalQues);
@@ -475,7 +482,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             //{
             //    if ((string)Session["Level"] == "admin")
             //    {
-                    using (TsmsDBContext context = new TsmsDBContext())
+                    using (TsmsDBContext context = _dbFactory.Create())
                     {
                         Question ques = context.Questions.SingleOrDefault(p => p.Id == id);
                         context.Questions.Remove(ques);
@@ -503,10 +510,10 @@ namespace TSMS_Atp_2_Final_Project.Controllers
         [HttpGet]
         public ActionResult ShowQuestion(int id)
         {
-            User CurrentUser = (User)Session["CurrentUser"];
+            User CurrentUser = HttpContext.Session.GetObject<User>("CurrentUser");
             //if (Session["Userid"] != null)
             //{
-                using (TsmsDBContext context = new TsmsDBContext())
+                using (TsmsDBContext context = _dbFactory.Create())
                 {
                     Exam exam = context.Exams.SingleOrDefault(p => p.Id == id);
                     if (CurrentUser.level == "admin")
@@ -533,7 +540,8 @@ namespace TSMS_Atp_2_Final_Project.Controllers
                         }
                         else
                         {
-                            List<Answer> answers = context.Answers.Where(p => p.ExamId == id && p.StudentId == Convert.ToString(Session["Userid"])).ToList();
+                            var sessUid542 = HttpContext.Session.GetString("Userid");
+                            List<Answer> answers = context.Answers.Where(p => p.ExamId == id && p.StudentId == sessUid542).ToList();
                             foreach (Answer ansob in answers)
                             {
                                 context.Answers.Attach(ansob);
@@ -561,10 +569,12 @@ namespace TSMS_Atp_2_Final_Project.Controllers
                     {
                         if (exam.ExamState == "open")
                         {
-                            ExamAssign assign = context.ExamAssigns.SingleOrDefault(p => p.StudentID == (string)Session["Userid"] && p.Id == id);
+                            var sessUid570 = HttpContext.Session.GetString("Userid");
+                            ExamAssign assign = context.ExamAssigns.SingleOrDefault(p => p.StudentID == sessUid570 && p.Id == id);
                             if (assign != null)
                             {
-                                Answer ans = context.Answers.SingleOrDefault(p => p.ExamId == id && p.StudentId == Convert.ToString(Session["Userid"]));
+                                var sessUid573 = HttpContext.Session.GetString("Userid");
+                                Answer ans = context.Answers.SingleOrDefault(p => p.ExamId == id && p.StudentId == sessUid573);
                                 if (ans == null)
                                 {
                                     ViewBag.ExamId = id;
@@ -606,23 +616,23 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             //}
         }
         [HttpPost]
-        public ActionResult ShowQuestion(FormCollection form)
+        public ActionResult ShowQuestion(IFormCollection form)
         {
             //if ((string)Session["Userid"] != null && (string)Session["Level"] != null)
             //{
-               using (TsmsDBContext context = new TsmsDBContext())
+               using (TsmsDBContext context = _dbFactory.Create())
                 {
 
-                    int examId = Convert.ToInt32(Request.Form["hidden"]);
+                    int examId = Convert.ToInt32((string)form["hidden"]);
                     Exam exam = context.Exams.SingleOrDefault(p => p.Id == examId);
                     for (int i = 1; i <= exam.TotalQues; i++)
                     {
 
                         Answer ans = new Answer();
-                        ans.StudentId = (string)Session["Userid"];
-                        ans.StuAns = Convert.ToInt32(Request.Form[i.ToString()]);
+                        ans.StudentId = HttpContext.Session.GetString("Userid");
+                        ans.StuAns = Convert.ToInt32((string)form[i.ToString()]);
                         ans.ExamId = examId;
-                        ans.QuestionId = Convert.ToInt32(Request.Form["QuesId" + i.ToString()]);
+                        ans.QuestionId = Convert.ToInt32((string)form["QuesId" + i.ToString()]);
                         Question ques = context.Questions.SingleOrDefault(p => p.Id == ans.QuestionId);
                         if (ans.StuAns == ques.CorrectAns)
                         {
@@ -636,7 +646,8 @@ namespace TSMS_Atp_2_Final_Project.Controllers
                         context.Answers.Add(ans);
                         context.SaveChanges();
                     }
-                    List<Answer> answers = context.Answers.Where(p => p.ExamId == examId && p.StudentId == (string)Session["Userid"]).ToList();
+                    var sessUid645 = HttpContext.Session.GetString("Userid");
+                    List<Answer> answers = context.Answers.Where(p => p.ExamId == examId && p.StudentId == sessUid645).ToList();
                     float achived = 0;
                     foreach (Answer answer in answers)
                     {
@@ -647,7 +658,8 @@ namespace TSMS_Atp_2_Final_Project.Controllers
                     }
                     Exam examOb = context.Exams.SingleOrDefault(p => p.Id == examId);
                     float Marks = achived * examOb.MarkPerQues;
-                    ExamAssign assign = context.ExamAssigns.SingleOrDefault(p => p.ExamID == examId && p.StudentID == Convert.ToString(Session["Userid"]));
+                    var sessUid656 = HttpContext.Session.GetString("Userid");
+                    ExamAssign assign = context.ExamAssigns.SingleOrDefault(p => p.ExamID == examId && p.StudentID == sessUid656);
                     assign.gotMark = Marks.ToString();
                     context.ExamAssigns.Attach(assign);
                     var entry = context.Entry(assign);
@@ -670,7 +682,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             //{
             //    if ((string)Session["Level"] == "admin")
             //    {
-                    using (TsmsDBContext context = new TsmsDBContext())
+                    using (TsmsDBContext context = _dbFactory.Create())
                     {
                         ViewBag.ExamId = id;
                         ViewBag.TotalMarks = total;
@@ -700,7 +712,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             //    if ((string)Session["Level"] == "admin")
             //    {
 
-                    using (TsmsDBContext context = new TsmsDBContext())
+                    using (TsmsDBContext context = _dbFactory.Create())
                     {
                         ViewBag.ExamId = id;
                         List<ExamAssign> assaign = context.ExamAssigns.Where(p => p.ExamID == id).ToList();
@@ -718,31 +730,35 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             //}
         }
         [HttpPost]
-        public ActionResult AssaignStudent(FormCollection form)
+        public ActionResult AssaignStudent(IFormCollection form)
         {
             //if ((string)Session["Userid"] != null && (string)Session["Level"] != null)
             //{
             //    if ((string)Session["Level"] == "admin")
             //    {
 
-                    using (TsmsDBContext context = new TsmsDBContext())
+                    using (TsmsDBContext context = _dbFactory.Create())
                     {
-                        List<ExamAssign> all = context.ExamAssigns.Where(p => p.StudentID == Request.Form["stuName"] && p.ExamID == Convert.ToInt32(Request.Form["ExamId"])).ToList();
+                        var frmExamId736 = Convert.ToInt32((string)form["ExamId"]);
+                        var frmstuName736 = (string)form["stuName"];
+                        List<ExamAssign> all = context.ExamAssigns.Where(p => p.StudentID == frmstuName736 && p.ExamID == frmExamId736).ToList();
                         if (all == null)
                         {
-                            ViewBag.ExamId = Convert.ToInt32(Request.Form["ExamId"]);
+                            ViewBag.ExamId = Convert.ToInt32((string)form["ExamId"]);
                             ExamAssign assign = new ExamAssign();
-                            assign.ExamID = Convert.ToInt32(Request.Form["ExamId"]);
-                            assign.StudentID = Request.Form["stuName"];
+                            assign.ExamID = Convert.ToInt32((string)form["ExamId"]);
+                            assign.StudentID = (string)form["stuName"];
                             context.ExamAssigns.Add(assign);
                             context.SaveChanges();
-                            List<ExamAssign> assaign = context.ExamAssigns.Where(p => p.ExamID == Convert.ToInt32(Request.Form["ExamId"])).ToList();
+                            var frmExamId745 = Convert.ToInt32((string)form["ExamId"]);
+                            List<ExamAssign> assaign = context.ExamAssigns.Where(p => p.ExamID == frmExamId745).ToList();
                             return View(assaign);
                         }
                         else
                         {
-                            ViewBag.ExamId = Convert.ToInt32(Request.Form["ExamId"]);
-                            List<ExamAssign> assaign = context.ExamAssigns.Where(p => p.ExamID == Convert.ToInt32(Request.Form["ExamId"])).ToList();
+                            ViewBag.ExamId = Convert.ToInt32((string)form["ExamId"]);
+                            var frmExamId751 = Convert.ToInt32((string)form["ExamId"]);
+                            List<ExamAssign> assaign = context.ExamAssigns.Where(p => p.ExamID == frmExamId751).ToList();
                             return View(assaign);
                         }
                     }
@@ -765,7 +781,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             //    if ((string)Session["Level"] == "admin")
             //    {
 
-                    using (TsmsDBContext context = new TsmsDBContext())
+                    using (TsmsDBContext context = _dbFactory.Create())
                     {
                         ViewBag.ExamId = id;
                         List<ExamAssign> assaign = context.ExamAssigns.Where(p => p.ExamID == id).ToList();
@@ -783,32 +799,35 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             //}
         }
         [HttpPost]
-        public ActionResult AssaignCourse(FormCollection form)
+        public ActionResult AssaignCourse(IFormCollection form)
         {
             //if ((string)Session["Userid"] != null && (string)Session["Level"] != null)
             //{
             //    if ((string)Session["Level"] == "admin")
             //    {
 
-                    using (TsmsDBContext context = new TsmsDBContext())
+                    using (TsmsDBContext context = _dbFactory.Create())
                     {
 
-                        List<Studentassignbatche> stu = context.Studentassignbatches.Where(p => p.name == Request.Form["crsName"]).ToList();
+                        var frmcrsName802 = (string)form["crsName"];
+                        List<Studentassignbatche> stu = context.Studentassignbatches.Where(p => p.name == frmcrsName802).ToList();
                         foreach (Studentassignbatche st in stu)
                         {
-                            List<ExamAssign> all = context.ExamAssigns.Where(p => p.StudentID == st.UserId && p.ExamID == Convert.ToInt32(Request.Form["ExamId"])).ToList();
+                            var frmExamId805 = Convert.ToInt32((string)form["ExamId"]);
+                            List<ExamAssign> all = context.ExamAssigns.Where(p => p.StudentID == st.UserId && p.ExamID == frmExamId805).ToList();
                             if (all == null)
                             {
-                                ViewBag.ExamId = Convert.ToInt32(Request.Form["ExamId"]);
+                                ViewBag.ExamId = Convert.ToInt32((string)form["ExamId"]);
                                 ExamAssign assign = new ExamAssign();
-                                assign.ExamID = Convert.ToInt32(Request.Form["ExamId"]);
+                                assign.ExamID = Convert.ToInt32((string)form["ExamId"]);
                                 assign.StudentID = st.UserId;
                                 context.ExamAssigns.Add(assign);
                                 context.SaveChanges();
                             }
                         }
-                        ViewBag.ExamId = Convert.ToInt32(Request.Form["ExamId"]);
-                        List<ExamAssign> assaign = context.ExamAssigns.Where(p => p.ExamID == Convert.ToInt32(Request.Form["ExamId"])).ToList();
+                        ViewBag.ExamId = Convert.ToInt32((string)form["ExamId"]);
+                        var frmExamId817 = Convert.ToInt32((string)form["ExamId"]);
+                        List<ExamAssign> assaign = context.ExamAssigns.Where(p => p.ExamID == frmExamId817).ToList();
                         return View(assaign);
                     }
             //    }
@@ -829,7 +848,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             //{
             //    if ((string)Session["Level"] == "admin")
             //    {
-                    using (TsmsDBContext context = new TsmsDBContext())
+                    using (TsmsDBContext context = _dbFactory.Create())
                     {
                         ExamAssign assign = context.ExamAssigns.SingleOrDefault(p => p.Id == id);
                         return View(assign);
@@ -854,7 +873,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             //{
             //    if ((string)Session["Level"] == "admin")
             //    {
-                    using (TsmsDBContext context = new TsmsDBContext())
+                    using (TsmsDBContext context = _dbFactory.Create())
                     {
                         ExamAssign assign = context.ExamAssigns.SingleOrDefault(p => p.Id == id);
                         int examid = assign.ExamID;
@@ -881,7 +900,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             //{
             //    if ((string)Session["Level"] == "admin")
             //    {
-                    using (TsmsDBContext context = new TsmsDBContext())
+                    using (TsmsDBContext context = _dbFactory.Create())
                     {
                         List<ExamAssign> exam = context.ExamAssigns.Where(EId => EId.ExamID == id).ToList();
                         return View(exam);
@@ -926,7 +945,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             //    {
                     if (a != null)
                     {
-                        using (TsmsDBContext context = new TsmsDBContext())
+                        using (TsmsDBContext context = _dbFactory.Create())
                         {
                             ViewBag.Name = context.UserDetails.SingleOrDefault(p => p.UserId == a).fullname;
                             List<ExamAssign> exam = context.ExamAssigns.Where(EId => EId.StudentID == a).ToList();

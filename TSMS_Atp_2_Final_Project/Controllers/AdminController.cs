@@ -1,40 +1,47 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using System.Linq;
-using System.Web;
-using System.Web.Mvc;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Mvc.Rendering;
+using TSMS_Atp_2_Final_Project.Data;
+using TSMS_Atp_2_Final_Project.Extensions;
+using TSMS_Atp_2_Final_Project.Filters;
 using TSMS_Atp_2_Final_Project.Models.Com.Tsms;
 using System.Net;
-using System.Web.Caching;
 using System.Dynamic;
 using System.IO;
 using System.ComponentModel.DataAnnotations;
 
 namespace TSMS_Atp_2_Final_Project.Controllers
 {
+    [SessionGuard]
     public class AdminController : Controller
     {
-        private TsmsDBContext db = new TsmsDBContext();
+        private readonly TsmsDBContext db;
+        private readonly IWebHostEnvironment _env;
 
-        protected override void OnActionExecuting(ActionExecutingContext filterContext)
+        public AdminController(TsmsDBContext db, IWebHostEnvironment env)
         {
-            if (Session["Userid"] != null || Session["Password"] != null)
-                base.OnActionExecuting(filterContext);
-            else
-                filterContext.Result = RedirectToAction("Index", "Home");
+            this.db = db;
+            _env = env;
         }
+
 
         public ActionResult Index()
         {
-           int? userid = (int)Session["UserDetailid"];
+           int? userid = HttpContext.Session.GetInt32("UserDetailid");
            UserDetail userdetail = db.UserDetails.Find(userid);
 
            if(userdetail == null)
            {
-              return HttpNotFound("Invalid User!");
+              return NotFound("Invalid User!");
            }
            
-           Session["userdetail"] = userdetail;
+           HttpContext.Session.SetObject("userdetail", userdetail);
            return View(db.Vendors.ToList());
         }
 
@@ -45,23 +52,22 @@ namespace TSMS_Atp_2_Final_Project.Controllers
 
         public ActionResult Logout()
         {
-            Session["Userid"] = null;
-            Session["Password"] = null;
-            Session.Clear();
-            Session.Abandon();
+            HttpContext.Session.Remove("Userid");
+            HttpContext.Session.Remove("Password");
+            HttpContext.Session.Clear();
             return this.RedirectToAction("Index", "Home");
         }
 
         public ActionResult UserProfile()
         {
-            int? id = (int)Session["UserDetailid"];
+            int? id = HttpContext.Session.GetInt32("UserDetailid");
 
             UserDetail userdetail = db.UserDetails.Find(id); 
 
             if(userdetail == null)
             {
-                //return HttpNotFound("Invalid User!");
-                return new HttpStatusCodeResult(HttpStatusCode.BadRequest);
+                //return NotFound("Invalid User!");
+                return BadRequest();
             }
 
             return View(userdetail);
@@ -71,14 +77,14 @@ namespace TSMS_Atp_2_Final_Project.Controllers
         [HttpGet]
         public ActionResult ChangePassword()
         {
-            int ? id = (int)Session["UserDetailid"];
+            int ? id = HttpContext.Session.GetInt32("UserDetailid");
 
             UserDetail userdetail = db.UserDetails.Find(id);
             User user = db.Users.SingleOrDefault(c=> c.UserId == userdetail.UserId);
 
             if(userdetail == null || user == null)
             {
-                return new HttpStatusCodeResult(HttpStatusCode.BadRequest);
+                return BadRequest();
             }
 
             return View(user);
@@ -86,7 +92,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public ActionResult ChangePassword([Bind(Include = "password,password0,password1")] User user, string password0, string password1)
+        public async Task<ActionResult> ChangePassword([Bind("password,password0,password1")] User user, string password0, string password1)
         {
             if (password1 != user.password)
             {
@@ -95,7 +101,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             }
             else
             {
-                int? id = (int)Session["UserDetailid"];
+                int? id = HttpContext.Session.GetInt32("UserDetailid");
 
                 UserDetail userdetail = db.UserDetails.Find(id);
 
@@ -103,7 +109,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
 
                 if (userdetail == null || user == null)
                 {
-                    return new HttpStatusCodeResult(HttpStatusCode.BadRequest);
+                    return BadRequest();
                 }
 
                 if (olduser.password != password0)
@@ -113,7 +119,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
                 }
                 else
                 {
-                    TryUpdateModel(olduser, new string[] { "password" });
+                    await TryUpdateModelAsync(olduser, "", u => u.password);
                     db.SaveChanges();
                     return RedirectToAction("Index");
                 }
@@ -128,9 +134,16 @@ namespace TSMS_Atp_2_Final_Project.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public ActionResult Add([Bind(Include = "heading,pic_path,adding_date,body")] Vendor newvendor, HttpPostedFileBase pic_path)
+        public ActionResult Add([Bind("heading,pic_path,adding_date,body")] Vendor newvendor, IFormFile pic_path)
         {
             var SupportFileType = new[] { "image/gif", "image/x-png", "image/jpeg", "image/png" };
+
+            if (pic_path != null)
+            {
+                // The uploaded file shares its field name with the string property pic_path;
+                // the file satisfies the property's [Required] check.
+                ModelState.Remove("pic_path");
+            }
 
             if (ModelState.IsValid)
             {
@@ -139,7 +152,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
                     ModelState.AddModelError("pic_path", "Invalid File Type!");
                     return View(newvendor);
                 }
-                else if (pic_path.ContentLength > (5 * 1024 * 1024))
+                else if (pic_path.Length > (5 * 1024 * 1024))
                 {
                     ModelState.AddModelError("pic_path", "Max File Size Is 5 MB!");
                     return View(newvendor);
@@ -160,13 +173,13 @@ namespace TSMS_Atp_2_Final_Project.Controllers
                     db.SaveChanges();
                     if (pic_path != null)
                     {
-                        string path = System.IO.Path.Combine(Server.MapPath("~/Content/img/tsms/vendor/"), pic);
-                        pic_path.SaveAs(path);
+                        string path = System.IO.Path.Combine(_env.MapPath("~/Content/img/tsms/vendor/"), pic);
+                        using (var stream = new FileStream(path, FileMode.Create)) { pic_path.CopyTo(stream); }
                     }
                 }
                 catch (System.Data.SqlClient.SqlException e)
                 {
-                    ModelState.AddModelError(null, e.ToString());
+                    ModelState.AddModelError(string.Empty, e.ToString());
                     return View(newvendor);
                 }
                 catch (System.Data.Entity.Infrastructure.DbUpdateException)
@@ -192,7 +205,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
 
                 if(findvendor == null)
                 {
-                    return new HttpStatusCodeResult(HttpStatusCode.BadRequest);
+                    return BadRequest();
                 }
                 else
                 {
@@ -209,9 +222,9 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             db.Vendors.Remove(vendor);
             if (db.SaveChanges() > 0)
             {
-                if (System.IO.File.Exists(Request.MapPath(vendor.pic_path)))
+                if (System.IO.File.Exists(_env.MapPath(vendor.pic_path)))
                 {
-                    System.IO.File.Delete(Request.MapPath(vendor.pic_path));
+                    System.IO.File.Delete(_env.MapPath(vendor.pic_path));
                 }
             }
             return RedirectToAction("Manage");
@@ -221,7 +234,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
         public ActionResult Manage()
         {
             var course = from a in db.Courses select a;
-            TempData["course"] = course;
+            ViewBag.Courses = course.ToList();
             return View(db.Vendors.ToList());
         }
 
@@ -230,7 +243,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
         {
             if((id ?? 0) == 0)
             {
-                return new HttpStatusCodeResult(HttpStatusCode.BadGateway);
+                return StatusCode(StatusCodes.Status502BadGateway);
             }
 
             UserDetail userdetail = db.UserDetails.SingleOrDefault(m=> m.id == id);
@@ -240,12 +253,12 @@ namespace TSMS_Atp_2_Final_Project.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public ActionResult EditUserProfile([Bind(Include = "id,pic_path,fullname,first_name,last_name,company_name,city,phone_number,email,zip_code,nationality,sex,religion,blood_group,dob,user_active,Modifyedpic_path")] UserDetail userdetail, HttpPostedFileBase Modifyedpic_path)
+        public async Task<ActionResult> EditUserProfile([Bind("id,pic_path,fullname,first_name,last_name,company_name,city,phone_number,email,zip_code,nationality,sex,religion,blood_group,dob,user_active,Modifyedpic_path")] UserDetail userdetail, IFormFile Modifyedpic_path)
         {
             string pic = null;
             var SupportFileType = new[] { "image/gif", "image/x-png", "image/jpeg", "image/png" };
             UserDetail Olduserdetail = db.UserDetails.SingleOrDefault(m => m.id == userdetail.id);
-            string oldPath = Request.MapPath(Olduserdetail.pic_path);
+            string oldPath = _env.MapPath(Olduserdetail.pic_path);
 
             if (Modifyedpic_path != null)
             {
@@ -255,7 +268,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
                     ViewBag.user_activeList = MyCustomFunctions.UserActivity();
                     return View(userdetail);
                 }
-                else if (Modifyedpic_path.ContentLength > (5 * 1024 * 1024))
+                else if (Modifyedpic_path.Length > (5 * 1024 * 1024))
                 {
                     ModelState.AddModelError("pic_path", "Max File Size Is 5 MB!");
                     ViewBag.user_activeList = MyCustomFunctions.UserActivity();
@@ -282,7 +295,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             }
             else
             {
-                TryUpdateModel(Olduserdetail, new string[] { "pic_path", "fullname", "first_name", "last_name", "company_name", "city", "phone_number", "email", "zip_code", "nationality", "sex", "religion", "blood_group", "dob" });
+                await TryUpdateModelAsync(Olduserdetail, "", u => u.pic_path, u => u.fullname, u => u.first_name, u => u.last_name, u => u.company_name, u => u.city, u => u.phone_number, u => u.email, u => u.zip_code, u => u.nationality, u => u.sex, u => u.religion, u => u.blood_group, u => u.dob);
             }
             if (ModelState.IsValid)
             {
@@ -295,20 +308,20 @@ namespace TSMS_Atp_2_Final_Project.Controllers
                         {
                             System.IO.File.Delete(oldPath);
                         }
-                        string path = Path.Combine(Server.MapPath("~/Content/img/tsms/admin/"), pic);
-                        Modifyedpic_path.SaveAs(path);
+                        string path = Path.Combine(_env.MapPath("~/Content/img/tsms/admin/"), pic);
+                        using (var stream = new FileStream(path, FileMode.Create)) { Modifyedpic_path.CopyTo(stream); }
                     }
                     return RedirectToAction("UserProfile");
                 }
                 catch (System.Data.SqlClient.SqlException ex)
                 {
-                    ModelState.AddModelError(null, ex.ToString());
+                    ModelState.AddModelError(string.Empty, ex.ToString());
                     ViewBag.user_activeList = MyCustomFunctions.UserActivity();
                     return View(userdetail);
                 }
                 catch(System.Data.Entity.Infrastructure.DbUpdateException ex)
                 {
-                    ModelState.AddModelError(null, ex.ToString());
+                    ModelState.AddModelError(string.Empty, ex.ToString());
                     ViewBag.user_activeList = MyCustomFunctions.UserActivity();
                     return View(userdetail);
                 }
@@ -322,27 +335,27 @@ namespace TSMS_Atp_2_Final_Project.Controllers
         {
             if (id == null)
             {
-                return new HttpStatusCodeResult(HttpStatusCode.BadRequest);
+                return BadRequest();
             }
 
             Vendor vendor = db.Vendors.Find(id);
 
             if (vendor == null)
             {
-                return HttpNotFound();
+                return NotFound();
             }
             return View(vendor);
         }
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public ActionResult Edit([Bind(Include = "Modifyedpic_path,heading,pic_path,body")] Vendor newvendor, HttpPostedFileBase Modifyedpic_path)
+        public async Task<ActionResult> Edit([Bind("Modifyedpic_path,heading,pic_path,body")] Vendor newvendor, IFormFile Modifyedpic_path)
         {
             string pic = null;
             var SupportFileType = new[] { "image/gif", "image/x-png", "image/jpeg", "image/png" };
 
             Vendor oldvendor = db.Vendors.SingleOrDefault(m => m.heading == newvendor.heading);
-            string fullPath = Request.MapPath(oldvendor.pic_path);
+            string fullPath = _env.MapPath(oldvendor.pic_path);
 
             if(Modifyedpic_path != null)
             {
@@ -351,7 +364,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
                     ModelState.AddModelError("pic_path", "Invalid File Type!");
                     return View(newvendor);
                 }
-                else if (Modifyedpic_path.ContentLength > (5 * 1024 * 1024))
+                else if (Modifyedpic_path.Length > (5 * 1024 * 1024))
                 {
                     ModelState.AddModelError("pic_path", "Max File Size Is 5 MB!");
                     return View(newvendor);
@@ -365,7 +378,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             }
             else
             {
-                TryUpdateModel(oldvendor, new string[] { "pic_path", "body" });
+                await TryUpdateModelAsync(oldvendor, "", v => v.pic_path, v => v.body);
             }
             if (ModelState.IsValid)
             {
@@ -378,19 +391,19 @@ namespace TSMS_Atp_2_Final_Project.Controllers
                         {
                             System.IO.File.Delete(fullPath);
                         }
-                        string path = Path.Combine(Server.MapPath("~/Content/img/tsms/vendor/"), pic);
-                        Modifyedpic_path.SaveAs(path);
+                        string path = Path.Combine(_env.MapPath("~/Content/img/tsms/vendor/"), pic);
+                        using (var stream = new FileStream(path, FileMode.Create)) { Modifyedpic_path.CopyTo(stream); }
                     }
                     return RedirectToAction("Manage");
                 }
                 catch (System.Data.SqlClient.SqlException ex)
                 {
-                    ModelState.AddModelError(null, ex.ToString());
+                    ModelState.AddModelError(string.Empty, ex.ToString());
                     return View(newvendor);
                 }
                 catch(System.Data.Entity.Infrastructure.DbUpdateException ex)
                 {
-                    ModelState.AddModelError(null, ex.ToString());
+                    ModelState.AddModelError(string.Empty, ex.ToString());
                     return View(newvendor);
                 }
             }
@@ -404,13 +417,5 @@ namespace TSMS_Atp_2_Final_Project.Controllers
             return View(vendor);
         }
 
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                db.Dispose();
-            }
-            base.Dispose(disposing);
-        }
     }
 }
