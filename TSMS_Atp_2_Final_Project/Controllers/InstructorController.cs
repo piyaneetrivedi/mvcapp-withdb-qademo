@@ -120,7 +120,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
                         using (var stream = new FileStream(path, FileMode.Create)) { pic_path.CopyTo(stream); }
                     }
                 }
-                catch (System.Data.SqlClient.SqlException e)
+                catch (Npgsql.PostgresException e)
                 {
                     ModelState.AddModelError(string.Empty, e.ToString());
                     ViewBag.faculty_active = MyCustomFunctions.UserActivity();
@@ -223,7 +223,7 @@ namespace TSMS_Atp_2_Final_Project.Controllers
                     }
                     return RedirectToAction("Index");
                 }
-                catch (System.Data.SqlClient.SqlException ex)
+                catch (Npgsql.PostgresException ex)
                 {
                     ModelState.AddModelError(string.Empty, ex.ToString());
                     ViewBag.faculty_active = MyCustomFunctions.UserActivity();
